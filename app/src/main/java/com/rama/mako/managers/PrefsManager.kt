@@ -18,6 +18,7 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
         const val APPS_SEARCH = "apps:search"
         const val APPS_SEARCH_ALWAYS_VISIBLE = "apps:search:always_visible"
         const val APPS_SEARCH_INCLUDE_HIDDEN_GROUPS = "apps:search:include_hidden_groups"
+        const val APPS_SEARCH_AUTO_LAUNCH = "apps:search:auto_launch"
         const val APPS_PROFILE_INDICATOR = "apps:profile_indicator"
         const val APPS_RUNNING_INDICATOR = "apps:app_running_indicator"
 
@@ -166,6 +167,7 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
 
         editor.putBoolean(FileKeys.APPS_SEARCH, false)
         editor.putBoolean(FileKeys.APPS_SEARCH_INCLUDE_HIDDEN_GROUPS, false)
+        editor.putBoolean(FileKeys.APPS_SEARCH_AUTO_LAUNCH, true)
         editor.putBoolean(FileKeys.APPS_PROFILE_INDICATOR, true)
         editor.putBoolean(FileKeys.APPS_RUNNING_INDICATOR, true)
 
@@ -436,6 +438,9 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
 
     fun includeHiddenGroupsInSearch(): Boolean =
         prefs.getBoolean(FileKeys.APPS_SEARCH_INCLUDE_HIDDEN_GROUPS, false)
+
+    fun isAutoLaunchSingleResultEnabled(): Boolean =
+        prefs.getBoolean(FileKeys.APPS_SEARCH_AUTO_LAUNCH, true)
 
     fun hasIconsVisible(): Boolean =
         getIconSource() != IconSource.NONE

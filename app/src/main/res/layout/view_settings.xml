@@ -595,6 +595,11 @@
                     android:id="@+id/search_include_hidden"
                     android:text="@string/checkbox_include_hidden_in_search"
                     style="@style/Checkbox" />
+
+                <com.rama.bohio.widgets.WdCheckbox
+                    android:id="@+id/search_auto_launch"
+                    android:text="@string/checkbox_auto_launch_single_result"
+                    style="@style/Checkbox" />
             </com.rama.bohio.widgets.WdCollapsibleSection>
             <!--Apps-->
             <com.rama.bohio.widgets.WdCollapsibleSection

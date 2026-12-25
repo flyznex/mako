@@ -13,6 +13,7 @@ group:00000000001:visible = true
 group:00000000001:expanded = false
 
 apps:search = false
+apps:search:auto_launch = true
 apps:icons = false
 
 groups:headers = true

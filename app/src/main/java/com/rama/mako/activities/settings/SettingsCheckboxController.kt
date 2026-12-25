@@ -24,6 +24,7 @@ class SettingsCheckboxController(private val activity: SettingsActivity) {
             FileKeys.APPS_SEARCH_INCLUDE_HIDDEN_GROUPS,
             false
         )
+        bindWdCheckbox(R.id.search_auto_launch, FileKeys.APPS_SEARCH_AUTO_LAUNCH, true)
 
         val showGroupHeader = activity.findViewById<WdCheckbox>(R.id.show_group_header)
         val hasCollapsibleGroups = activity.findViewById<WdCheckbox>(R.id.has_collapsible_groups)

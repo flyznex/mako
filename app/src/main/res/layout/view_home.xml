@@ -39,6 +39,8 @@
             android:textColorHint="@color/disabled"
             android:hint="@string/hint_search_apps"
             android:visibility="gone"
+            android:inputType="text"
+            android:imeOptions="actionSearch"
             style="@style/EditText" />
 
         <FrameLayout

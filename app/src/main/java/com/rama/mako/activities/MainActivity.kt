@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
+import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -62,6 +63,7 @@ class MainActivity : CsActivity() {
     private var isProgrammaticSearchUpdate = false
     private val searchDebounceHandler = Handler(Looper.getMainLooper())
     private var searchDebounceRunnable: Runnable? = null
+    private var autoLaunchRunnable: Runnable? = null
     private var resumeRefreshRunnable: Runnable? = null
     private var currentSearchQuery: String = ""
     private var wallpaperReceiverRegistered = false
@@ -74,6 +76,7 @@ class MainActivity : CsActivity() {
 
     companion object {
         private const val WALLPAPER_CHANGED_ACTION = "android.intent.action.WALLPAPER_CHANGED"
+        private const val AUTO_LAUNCH_DELAY_MS = 600L
     }
 
     private val wallpaperChangedReceiver = object : BroadcastReceiver() {
@@ -266,11 +269,13 @@ class MainActivity : CsActivity() {
 
                 val query = s.toString()
 
+                cancelAutoLaunch()
                 searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
 
                 searchDebounceRunnable = Runnable {
                     currentSearchQuery = query
                     appListManager.filter(currentSearchQuery)
+                    scheduleAutoLaunch()
                 }
                 searchDebounceHandler.postDelayed(searchDebounceRunnable!!, 300)
 
@@ -280,7 +285,18 @@ class MainActivity : CsActivity() {
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
 
+        searchField.setOnEditorActionListener { _, actionId, event ->
+            val isEnterKey =
+                event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
+            if (actionId != EditorInfo.IME_ACTION_SEARCH && !isEnterKey) {
+                return@setOnEditorActionListener false
+            }
+            launchFirstSearchResult()
+            true
+        }
+
         clearBtn.setOnClickListener {
+            cancelAutoLaunch()
             currentSearchQuery = ""
             searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
             isProgrammaticSearchUpdate = true
@@ -315,6 +331,7 @@ class MainActivity : CsActivity() {
     }
 
     private fun collapseSearch(clearQuery: Boolean = true, hideKeyboard: Boolean = true) {
+        cancelAutoLaunch()
         isSearchExpanded = false
 
         searchField.visibility = View.GONE
@@ -335,6 +352,32 @@ class MainActivity : CsActivity() {
                 getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             imm.hideSoftInputFromWindow(searchField.windowToken, 0)
         }
+    }
+
+    private fun cancelAutoLaunch() {
+        autoLaunchRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+        autoLaunchRunnable = null
+    }
+
+    private fun scheduleAutoLaunch() {
+        cancelAutoLaunch()
+        if (!prefs.isAutoLaunchSingleResultEnabled()) return
+        val app = appListManager.autoLaunchCandidate ?: return
+        val runnable = Runnable {
+            autoLaunchRunnable = null
+            appListManager.launchApp(app)
+        }
+        autoLaunchRunnable = runnable
+        searchDebounceHandler.postDelayed(runnable, AUTO_LAUNCH_DELAY_MS)
+    }
+
+    private fun launchFirstSearchResult() {
+        cancelAutoLaunch()
+        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+        if (appListManager.isInMultiSelectMode()) return
+        currentSearchQuery = searchField.text.toString()
+        appListManager.filter(currentSearchQuery)
+        appListManager.firstSearchResult()?.let { appListManager.launchApp(it) }
     }
 
 
@@ -366,6 +409,7 @@ class MainActivity : CsActivity() {
 
     override fun onPause() {
         super.onPause()
+        cancelAutoLaunch()
         unregisterWallpaperReceiverIfNeeded()
         unregisterPrivacySpaceReceiverIfNeeded()
         clearPendingResumeRefresh()
