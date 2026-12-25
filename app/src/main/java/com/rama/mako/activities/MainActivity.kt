@@ -37,6 +37,7 @@ import com.rama.mako.managers.HomeBackgroundManager
 import com.rama.mako.managers.PrefsManager
 import com.rama.mako.managers.PrefsManager.FileKeys
 import com.rama.bohio.managers.ThemeManager
+import kotlin.math.abs
 
 class MainActivity : CsActivity() {
 
@@ -64,6 +65,7 @@ class MainActivity : CsActivity() {
     private val searchDebounceHandler = Handler(Looper.getMainLooper())
     private var searchDebounceRunnable: Runnable? = null
     private var autoLaunchRunnable: Runnable? = null
+    private var swipeUpCanStart = false
     private var resumeRefreshRunnable: Runnable? = null
     private var currentSearchQuery: String = ""
     private var wallpaperReceiverRegistered = false
@@ -77,6 +79,8 @@ class MainActivity : CsActivity() {
     companion object {
         private const val WALLPAPER_CHANGED_ACTION = "android.intent.action.WALLPAPER_CHANGED"
         private const val AUTO_LAUNCH_DELAY_MS = 600L
+        private const val SWIPE_UP_MIN_DISTANCE_DP = 80
+        private const val SWIPE_UP_MIN_VELOCITY_DP = 600
     }
 
     private val wallpaperChangedReceiver = object : BroadcastReceiver() {
@@ -221,6 +225,11 @@ class MainActivity : CsActivity() {
         })
 
         initSearchbar()
+        appList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) cancelAutoLaunch()
+            }
+        })
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -380,6 +389,40 @@ class MainActivity : CsActivity() {
         appListManager.firstSearchResult()?.let { appListManager.launchApp(it) }
     }
 
+    private val swipeUpDetector by lazy {
+        val density = resources.displayMetrics.density
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                if (e1 == null || !swipeUpCanStart) return false
+                if (!prefs.isSearchVisible() || appListManager.isInMultiSelectMode()) return false
+
+                val dy = e1.y - e2.y
+                val dx = abs(e2.x - e1.x)
+                val isSwipeUp = dy > SWIPE_UP_MIN_DISTANCE_DP * density &&
+                        dy > dx * 2 &&
+                        -velocityY > SWIPE_UP_MIN_VELOCITY_DP * density
+                if (isSwipeUp) focusSearch()
+                return isSwipeUp
+            }
+        })
+    }
+
+    private fun focusSearch() {
+        if (searchField.hasFocus()) return
+        if (!isSearchExpanded) {
+            expandSearch()
+            return
+        }
+        searchField.requestFocus()
+        val imm =
+            getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.showSoftInput(searchField, 0)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -432,6 +475,11 @@ class MainActivity : CsActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            swipeUpCanStart = !appList.canScrollVertically(1) &&
+                    appList.scrollState == RecyclerView.SCROLL_STATE_IDLE
+        }
+        swipeUpDetector.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
 
