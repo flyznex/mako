@@ -409,7 +409,10 @@ class MainActivity : CsActivity() {
                 val isSwipeUp = dy > SWIPE_UP_MIN_DISTANCE_DP * density &&
                         dy > dx * 2 &&
                         -velocityY > SWIPE_UP_MIN_VELOCITY_DP * density
-                if (isSwipeUp) focusSearch()
+                if (isSwipeUp) {
+                    appListManager.expandAllGroups()
+                    focusSearch()
+                }
                 return isSwipeUp
             }
         })

@@ -241,6 +241,17 @@ class AppListManager(
         return true
     }
 
+    fun expandAllGroups(): Boolean {
+        if (!prefs.hasGroupHeaders() || !prefs.hasCollapsibleGroups()) return false
+
+        val collapsedIds = getAllGroupIds().filter { !prefs.isGroupExpanded(it) }
+        if (collapsedIds.isEmpty()) return false
+
+        prefs.setGroupsExpanded(collapsedIds.toSet(), true)
+        refresh(reloadApps = false)
+        return true
+    }
+
     private fun getAllGroupIds(): List<String> {
         val knownGroupIds = groupsManager.getGroupIds()
         val appGroupIds = allAppsCache
