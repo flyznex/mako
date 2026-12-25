@@ -8,6 +8,25 @@ import android.widget.TextView
 import com.rama.bohio.util.LocaleHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
+
+internal fun millisUntilNextMinute(nowMillis: Long): Long = 60_000L - nowMillis % 60_000L
+
+private class FormatterCache {
+    private var pattern: String? = null
+    private var locale: Locale? = null
+    private var formatter: SimpleDateFormat? = null
+
+    fun get(pattern: String, locale: Locale): SimpleDateFormat {
+        val cached = formatter
+        if (cached != null && pattern == this.pattern && locale == this.locale) return cached
+        return SimpleDateFormat(pattern, locale).also {
+            formatter = it
+            this.pattern = pattern
+            this.locale = locale
+        }
+    }
+}
 
 class ClockManager(
     private val timeTextView: TextView,
@@ -17,12 +36,15 @@ class ClockManager(
     private val prefs = PrefsManager.getInstance(context)
     private val handler = Handler(Looper.getMainLooper())
     private val calendar = Calendar.getInstance()
+    private val timeFormatter = FormatterCache()
+    private val dateFormatter = FormatterCache()
 
     private val runnable = object : Runnable {
         override fun run() {
             val clockFormatPref = prefs.getClockFormat()
 
-            calendar.timeInMillis = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            calendar.timeInMillis = now
             val locale = LocaleHelper.getCurrentLocale(dateTextView.resources.configuration)
 
             // --- Clock ---
@@ -36,9 +58,7 @@ class ClockManager(
                 }
 
                 val pattern = if (use24h) "HH:mm" else "hh:mm a"
-                val formatter = SimpleDateFormat(pattern, locale)
-
-                timeTextView.text = formatter.format(calendar.time)
+                timeTextView.text = timeFormatter.get(pattern, locale).format(calendar.time)
             } else {
                 timeTextView.visibility = View.GONE
             }
@@ -57,7 +77,7 @@ class ClockManager(
                 }
 
                 val formattedDate = if (datePattern != null) {
-                    SimpleDateFormat(datePattern, locale).format(calendar.time)
+                    dateFormatter.get(datePattern, locale).format(calendar.time)
                 } else {
                     DateFormat.getDateFormat(dateTextView.context).format(calendar.time)
                 }
@@ -80,10 +100,15 @@ class ClockManager(
                 dateTextView.visibility = View.GONE
             }
 
-            handler.postDelayed(this, 1000)
+            // ponytail: nothing shows seconds, so tick once per minute; a manual clock change is picked up on the next resume
+            handler.postDelayed(this, millisUntilNextMinute(now))
         }
     }
 
-    fun start() = handler.post(runnable)
+    fun start() {
+        handler.removeCallbacks(runnable)
+        handler.post(runnable)
+    }
+
     fun stop() = handler.removeCallbacks(runnable)
 }

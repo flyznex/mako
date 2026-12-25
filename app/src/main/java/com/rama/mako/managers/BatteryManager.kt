@@ -120,9 +120,17 @@ class BatteryManager(
         lastIntent?.let { updateDisplay(it) }
     }
 
-    fun register() =
-        context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    private var registered = false
 
-    fun unregister() =
+    fun register() {
+        if (registered) return
+        registered = true
+        context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    }
+
+    fun unregister() {
+        if (!registered) return
+        registered = false
         context.unregisterReceiver(batteryReceiver)
+    }
 }

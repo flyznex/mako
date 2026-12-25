@@ -160,7 +160,6 @@ class MainActivity : CsActivity() {
         batteryText = homeHeader.findViewById(R.id.battery)
 
         clockManager = ClockManager(timeText, dateText, this)
-        clockManager.start()
         timeText.setOnClickListener { openSystemClock() }
         dateText.setOnClickListener { openDateApp() }
 
@@ -168,7 +167,6 @@ class MainActivity : CsActivity() {
             context = this,
             callback = { status -> batteryText.text = status },
         )
-        batteryManager.register()
 
         appsProvider = AppsProvider(this)
         appListManager = AppListManager(
@@ -434,6 +432,8 @@ class MainActivity : CsActivity() {
         super.onResume()
         registerWallpaperReceiverIfNeeded()
         registerPrivacySpaceReceiverIfNeeded()
+        clockManager.start()
+        batteryManager.register()
 
         val currentLanguage = prefs.getAppLanguage()
         if (lastAppliedLanguage != null && lastAppliedLanguage != currentLanguage) {
@@ -458,6 +458,8 @@ class MainActivity : CsActivity() {
 
     override fun onPause() {
         super.onPause()
+        clockManager.stop()
+        batteryManager.unregister()
         cancelAutoLaunch()
         searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
         unregisterWallpaperReceiverIfNeeded()
@@ -473,8 +475,6 @@ class MainActivity : CsActivity() {
 
         searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
 
-        batteryManager.unregister()
-        clockManager.stop()
         if (::appListManager.isInitialized) {
             appListManager.destroy()
         }
