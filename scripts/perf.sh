@@ -1,5 +1,6 @@
 #!/bin/sh
 # Usage: scripts/perf.sh measure [label] | record <label> | smoke
+# Env: RUNS (10), BG_SECS (5), METRICS (subset of "cold scroll type bg pss"; skipped cells print "-")
 set -eu
 
 SDK="${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}"
@@ -9,7 +10,8 @@ AVD="${AVD:-Pixel_4a_API_34}"
 PKG=com.rama.mako
 ACT=com.rama.mako.activities.MainActivity
 RUNS="${RUNS:-10}"
-BG_SECS="${BG_SECS:-20}"
+BG_SECS="${BG_SECS:-5}"
+METRICS="${METRICS:-cold scroll type bg pss}"
 RESULTS=docs/superpowers/perf/results.md
 
 a() { "$ADB" shell "$@" | tr -d '\r'; }
@@ -128,11 +130,13 @@ pss_kb() {
 
 row() {
   label=$1
-  cold=$(cold_start)
-  sc=$(gfx scroll)
-  ty=$(gfx type)
-  bg=$(bg_cpu_us)
-  pss=$(pss_kb)
+  want() { case " $METRICS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+  cold=-; sc="- - -"; ty="- - -"; bg=-; pss=-
+  want cold && cold=$(cold_start)
+  want scroll && sc=$(gfx scroll)
+  want type && ty=$(gfx type)
+  want bg && bg=$(bg_cpu_us)
+  want pss && pss=$(pss_kb)
   size=$(wc -c < "$(apk_path)" | tr -d ' ')
   echo "| $label | $cold | $(echo $sc | sed 's/ / | /g') | $(echo $ty | sed 's/ / | /g') | $bg | $pss | $size |"
 }
