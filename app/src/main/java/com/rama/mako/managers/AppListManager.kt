@@ -24,6 +24,7 @@ import com.rama.bohio.util.Dimens.spToPx
 import com.rama.mako.activities.SettingsActivity
 import java.util.Locale
 import kotlin.math.ceil
+import java.util.concurrent.ConcurrentHashMap
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.os.Handler
@@ -62,6 +63,18 @@ class AppListManager(
         val apps: List<ScoredApp>
     )
 
+    private class SearchCaches {
+        val names = ConcurrentHashMap<String, String>()
+        val texts = ConcurrentHashMap<String, AppSearch.Text>()
+        val packages = ConcurrentHashMap<String, AppSearch.Text>()
+    }
+
+    private class FilterResult(
+        val items: List<ListItem>,
+        val matchCount: Int,
+        val only: ScoredApp?
+    )
+
     private val prefs = PrefsManager.getInstance(context)
 
     private fun readBindPrefs() = BindPrefs(
@@ -91,13 +104,18 @@ class AppListManager(
     private val items = mutableListOf<ListItem>()
     private val adapter = AppAdapter()
     private lateinit var layoutManager: GridLayoutManager
+    @Volatile
     private var allAppsCache: List<AppsProvider.AppEntry> = emptyList()
-    private val searchableNameCache = mutableMapOf<String, String>()
-    private val searchTextCache = mutableMapOf<String, AppSearch.Text>()
-    private val packageTextCache = mutableMapOf<String, AppSearch.Text>()
+
+    // Replaced (not cleared) when apps reload, so a stale background scorer keeps writing into
+    // the old instance and can never poison the new caches with an outdated display name.
+    @Volatile
+    private var searchCaches = SearchCaches()
+    private val filterRunner = LatestResultRunner<FilterResult>(scope, Dispatchers.Default)
     private var refreshJob: Job? = null
     private var activeSearchQuery: String = ""
     private var lastFilterQueryLength = 0
+    private var scrollToTopPending = false
 
     var autoLaunchCandidate: AppsProvider.AppEntry? = null
         private set
@@ -168,7 +186,7 @@ class AppListManager(
             updateAppsCache()
         }
         if (activeSearchQuery.isNotEmpty()) {
-            filter(activeSearchQuery)
+            filter(activeSearchQuery, sync = true)
         } else {
             buildItems()
         }
@@ -294,9 +312,7 @@ class AppListManager(
 
     private fun applyAppsCache(newApps: List<AppsProvider.AppEntry>) {
         allAppsCache = newApps
-        searchableNameCache.clear()
-        searchTextCache.clear()
-        packageTextCache.clear()
+        searchCaches = SearchCaches()
     }
 
     private fun updateAppsCache() {
@@ -304,6 +320,7 @@ class AppListManager(
     }
 
     private fun buildItems() {
+        filterRunner.cancelPending()
         val allApps = allAppsCache
 
         // Map apps by groupId (NOT label)
@@ -343,24 +360,25 @@ class AppListManager(
     private fun getAppCacheKey(app: AppsProvider.AppEntry): String =
         PrefsManager.FileKeys.appKey(app)
 
-    private fun getSearchableName(app: AppsProvider.AppEntry): String {
-        val key = getAppCacheKey(app)
-        return searchableNameCache.getOrPut(key) {
-            AppSearch.normalize(getBaseDisplayName(app))
-        }
+    private fun getSearchableName(
+        app: AppsProvider.AppEntry,
+        caches: SearchCaches = searchCaches
+    ): String = caches.names.getOrPut(getAppCacheKey(app)) {
+        AppSearch.normalize(getBaseDisplayName(app))
     }
 
-    private fun getSearchText(app: AppsProvider.AppEntry): AppSearch.Text {
-        val key = getAppCacheKey(app)
-        return searchTextCache.getOrPut(key) {
-            AppSearch.prepare(getBaseDisplayName(app))
-        }
+    private fun getSearchText(
+        app: AppsProvider.AppEntry,
+        caches: SearchCaches = searchCaches
+    ): AppSearch.Text = caches.texts.getOrPut(getAppCacheKey(app)) {
+        AppSearch.prepare(getBaseDisplayName(app))
     }
 
-    private fun getSearchPackage(app: AppsProvider.AppEntry): AppSearch.Text {
-        return packageTextCache.getOrPut(app.packageName) {
-            AppSearch.preparePackage(app.packageName)
-        }
+    private fun getSearchPackage(
+        app: AppsProvider.AppEntry,
+        caches: SearchCaches = searchCaches
+    ): AppSearch.Text = caches.packages.getOrPut(app.packageName) {
+        AppSearch.preparePackage(app.packageName)
     }
 
     private fun getBaseDisplayName(app: AppsProvider.AppEntry): String {
@@ -395,25 +413,67 @@ class AppListManager(
     private fun appItem(app: AppsProvider.AppEntry): ListItem.App =
         ListItem.App(app, getDisplayName(app), isStatusShown(app))
 
-    fun filter(query: String) {
+    fun filter(query: String, sync: Boolean = false, onApplied: (() -> Unit)? = null) {
         activeSearchQuery = query
         val searchQuery = AppSearch.prepare(query)
         val queryLength = searchQuery.compact.length
         val previousQueryLength = lastFilterQueryLength
         lastFilterQueryLength = queryLength
         autoLaunchCandidate = null
+        filterRunner.cancelPending()
 
         if (queryLength == 0) {
+            scrollToTopPending = false
             buildItems()
+            onApplied?.invoke()
             return
         }
 
+        if (previousQueryLength == 0) scrollToTopPending = true
+
+        val allApps = allAppsCache
+        val caches = searchCaches
+        val apply: (FilterResult) -> Unit = { result ->
+            val only = result.only
+            if (!isMultiSelectMode &&
+                only != null &&
+                !only.app.isDisabled &&
+                AppSearch.shouldAutoLaunch(
+                    result.matchCount,
+                    only.strength,
+                    queryLength,
+                    previousQueryLength
+                )
+            ) {
+                autoLaunchCandidate = only.app
+            }
+            items.clear()
+            items.addAll(result.items)
+            adapter.updateItems(arrangeItemsForColumns(items))
+            if (scrollToTopPending) {
+                layoutManager.scrollToPosition(0)
+                scrollToTopPending = false
+            }
+            onApplied?.invoke()
+        }
+
+        if (sync) {
+            apply(computeFilterResult(searchQuery, allApps, caches))
+        } else {
+            filterRunner.run({ computeFilterResult(searchQuery, allApps, caches) }, apply)
+        }
+    }
+
+    // Runs on a background thread when not sync: it must not touch views, `items`, or any
+    // field that is mutated on the main thread other than the volatile snapshots passed in.
+    private fun computeFilterResult(
+        searchQuery: AppSearch.Text,
+        allApps: List<AppsProvider.AppEntry>,
+        caches: SearchCaches
+    ): FilterResult {
         val filteredItems = mutableListOf<ListItem>()
         val matchedGroups = mutableListOf<GroupMatch>()
 
-        val allApps = allAppsCache
-
-        // Group by ID
         val groupedMap = allApps.groupBy(prefs::getAppGroupId)
 
         val allGroupIds = getAllGroupIds()
@@ -431,13 +491,14 @@ class AppListManager(
             val groupLabelScore = AppSearch.scoreGroupLabel(AppSearch.prepare(label), searchQuery)
 
             val matchedApps = apps.mapNotNull { app ->
-                val normalizedName = getSearchableName(app)
-                val nameMatch = AppSearch.scoreName(getSearchText(app), searchQuery)
+                val normalizedName = getSearchableName(app, caches)
+                val nameMatch = AppSearch.scoreName(getSearchText(app, caches), searchQuery)
 
                 if (nameMatch != null) {
                     ScoredApp(app, nameMatch.score, normalizedName, nameMatch.strength)
                 } else {
-                    val packageScore = AppSearch.scorePackage(getSearchPackage(app), searchQuery)
+                    val packageScore =
+                        AppSearch.scorePackage(getSearchPackage(app, caches), searchQuery)
                     val score = packageScore?.let { it + PACKAGE_SCORE_PENALTY }
                         ?: groupLabelScore?.let { it + GROUP_SCORE_PENALTY }
                         ?: return@mapNotNull null
@@ -469,26 +530,13 @@ class AppListManager(
                 if (prefs.hasGroupHeaders()) {
                     filteredItems.add(headerItem(group.groupId, group.label))
                 }
-
                 group.apps.forEach { scoredApp ->
                     filteredItems.add(appItem(scoredApp.app))
                 }
             }
 
         val matches = matchedGroups.flatMap { it.apps }
-        val only = matches.singleOrNull()
-        if (!isMultiSelectMode &&
-            only != null &&
-            !only.app.isDisabled &&
-            AppSearch.shouldAutoLaunch(matches.size, only.strength, queryLength, previousQueryLength)
-        ) {
-            autoLaunchCandidate = only.app
-        }
-
-        items.clear()
-        items.addAll(filteredItems)
-        adapter.updateItems(arrangeItemsForColumns(items))
-        if (previousQueryLength == 0) layoutManager.scrollToPosition(0)
+        return FilterResult(filteredItems, matches.size, matches.singleOrNull())
     }
 
     private fun openAppSettings(app: AppsProvider.AppEntry) {

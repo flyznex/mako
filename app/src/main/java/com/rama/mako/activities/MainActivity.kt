@@ -65,6 +65,7 @@ class MainActivity : CsActivity() {
     private val searchDebounceHandler = Handler(Looper.getMainLooper())
     private var searchDebounceRunnable: Runnable? = null
     private var autoLaunchRunnable: Runnable? = null
+    private var autoLaunchGeneration = 0
     private var swipeUpCanStart = false
     private var resumeRefreshRunnable: Runnable? = null
     private var currentSearchQuery: String = ""
@@ -284,8 +285,10 @@ class MainActivity : CsActivity() {
 
                 searchDebounceRunnable = Runnable {
                     currentSearchQuery = query
-                    appListManager.filter(currentSearchQuery)
-                    scheduleAutoLaunch()
+                    val generation = autoLaunchGeneration
+                    appListManager.filter(currentSearchQuery) {
+                        if (generation == autoLaunchGeneration) scheduleAutoLaunch()
+                    }
                 }
                 searchDebounceHandler.postDelayed(searchDebounceRunnable!!, 300)
 
@@ -365,6 +368,7 @@ class MainActivity : CsActivity() {
     }
 
     private fun cancelAutoLaunch() {
+        autoLaunchGeneration++
         autoLaunchRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
         autoLaunchRunnable = null
     }
@@ -386,7 +390,7 @@ class MainActivity : CsActivity() {
         searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
         if (appListManager.isInMultiSelectMode()) return
         currentSearchQuery = searchField.text.toString()
-        appListManager.filter(currentSearchQuery)
+        appListManager.filter(currentSearchQuery, sync = true)
         appListManager.firstSearchResult()?.let { appListManager.launchApp(it) }
     }
 
