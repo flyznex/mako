@@ -42,12 +42,12 @@ class IconManager(
 
     private val prefs = PrefsManager.getInstance(context)
     private val packageManager = context.packageManager
-    private val iconCache by lazy {
-        val appCount = runCatching { appsProvider.getAll().size }.getOrDefault(0)
-        val capacity = (appCount * 2).coerceAtLeast(MIN_CACHE_CAPACITY)
-        object : LruCache<String, Drawable>(capacity) {}
-    }
+    private val iconCache = LruCache<String, Drawable>(MIN_CACHE_CAPACITY)
     private val appFilterCache = mutableMapOf<String, Map<String, String>>()
+
+    fun setAppCount(count: Int) {
+        iconCache.resize((count * 2).coerceAtLeast(MIN_CACHE_CAPACITY))
+    }
 
     fun getIcon(app: AppsProvider.AppEntry): Drawable {
         val activity = app as? AppsProvider.ActivityEntry ?: return appsProvider.getIcon(app)

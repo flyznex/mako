@@ -313,6 +313,7 @@ class AppListManager(
     private fun applyAppsCache(newApps: List<AppsProvider.AppEntry>) {
         allAppsCache = newApps
         searchCaches = SearchCaches()
+        iconManager.setAppCount(newApps.size)
     }
 
     private fun updateAppsCache() {
