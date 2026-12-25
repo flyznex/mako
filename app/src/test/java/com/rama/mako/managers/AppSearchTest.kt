@@ -37,7 +37,8 @@ class AppSearchTest {
     fun subsequenceMatchesAbbreviationAtWordStart() {
         val m = match("YouTube Music", "ytm")!!
         assertThat(m.score).isEqualTo(606)
-        assertThat(m.strength).isEqualTo(Strength.WEAK)
+        assertThat(m.strength).isEqualTo(Strength.STRONG)
+        assertThat(match("Firefox", "ff")!!.strength).isEqualTo(Strength.STRONG)
     }
 
     @Test

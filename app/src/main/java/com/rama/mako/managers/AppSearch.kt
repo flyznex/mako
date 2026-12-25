@@ -56,7 +56,7 @@ object AppSearch {
             ?: (if (allowSubsequence) scoreSubsequence(name, query) else null)
             ?: scoreFuzzy(name, query)
             ?: return null
-        return Match(score, if (score < SUBSEQUENCE) Strength.STRONG else Strength.WEAK)
+        return Match(score, if (score < FUZZY) Strength.STRONG else Strength.WEAK)
     }
 
     fun scorePackage(pkg: Text, query: Text): Int? =

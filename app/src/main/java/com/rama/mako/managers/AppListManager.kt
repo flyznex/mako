@@ -438,7 +438,6 @@ class AppListManager(
             val only = result.only
             if (!isMultiSelectMode &&
                 only != null &&
-                !only.app.isDisabled &&
                 AppSearch.shouldAutoLaunch(
                     result.matchCount,
                     only.strength,
@@ -475,7 +474,8 @@ class AppListManager(
         val filteredItems = mutableListOf<ListItem>()
         val matchedGroups = mutableListOf<GroupMatch>()
 
-        val groupedMap = allApps.groupBy(prefs::getAppGroupId)
+        // Disabled apps cannot be launched, so they only show in the full list.
+        val groupedMap = allApps.filterNot { it.isDisabled }.groupBy(prefs::getAppGroupId)
 
         val allGroupIds = getAllGroupIds()
             .sortedBy { prefs.getGroupLabel(it).lowercase(Locale.ROOT) }

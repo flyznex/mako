@@ -176,7 +176,7 @@ class MainActivity : CsActivity() {
             appsProvider
         ) {
             if (isSearchExpanded) {
-                collapseSearch()
+                resetSearch()
             }
         }
         appListManager.onGroupExpanded = {
@@ -310,12 +310,7 @@ class MainActivity : CsActivity() {
 
         clearBtn.setOnClickListener {
             cancelAutoLaunch()
-            currentSearchQuery = ""
-            searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
-            isProgrammaticSearchUpdate = true
-            searchField.text.clear()
-            isProgrammaticSearchUpdate = false
-            appListManager.filter("")
+            clearSearchQuery()
             clearBtn.visibility = View.GONE
         }
     }
@@ -351,20 +346,32 @@ class MainActivity : CsActivity() {
         clearBtn.visibility = View.GONE
         searchField.clearFocus()
 
-        if (clearQuery) {
-            currentSearchQuery = ""
-            searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
-            isProgrammaticSearchUpdate = true
-            searchField.text.clear()
-            isProgrammaticSearchUpdate = false
-            appListManager.filter("")
-        }
+        if (clearQuery) clearSearchQuery()
+        if (hideKeyboard) hideKeyboard()
+    }
 
-        if (hideKeyboard) {
-            val imm =
-                getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-            imm.hideSoftInputFromWindow(searchField.windowToken, 0)
-        }
+    // Leaves the list open with an empty search field, so coming home does not need a new swipe.
+    private fun resetSearch() {
+        cancelAutoLaunch()
+        clearBtn.visibility = View.GONE
+        searchField.clearFocus()
+        clearSearchQuery()
+        hideKeyboard()
+    }
+
+    private fun clearSearchQuery() {
+        currentSearchQuery = ""
+        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+        isProgrammaticSearchUpdate = true
+        searchField.text.clear()
+        isProgrammaticSearchUpdate = false
+        appListManager.filter("")
+    }
+
+    private fun hideKeyboard() {
+        val imm =
+            getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.hideSoftInputFromWindow(searchField.windowToken, 0)
     }
 
     private fun cancelAutoLaunch() {
@@ -456,7 +463,11 @@ class MainActivity : CsActivity() {
         if (isSearchBarAlwaysVisible) {
             expandSearch()
         } else if (isSearchExpanded) {
-            collapseSearch()
+            if (prefs.isSearchVisible() && !prefs.shouldCollapseGroupsOnHomeFocus()) {
+                resetSearch()
+            } else {
+                collapseSearch()
+            }
         }
     }
 
