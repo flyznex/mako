@@ -1,6 +1,7 @@
 #!/bin/sh
 # Usage: scripts/perf.sh measure [label] | record <label> | smoke
-# Env: RUNS (10), BG_SECS (5), METRICS (subset of "cold scroll type bg pss"; skipped cells print "-")
+# Env: RUNS (10), BG_SECS (5), METRICS (subset of "cold scroll type bg pss"; skipped cells print "-"),
+#      TYPE_PAUSE (0; seconds between keys, above 0.3 so the search debounce fires and results render)
 set -eu
 
 SDK="${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}"
@@ -11,6 +12,7 @@ PKG=com.rama.mako
 ACT=com.rama.mako.activities.MainActivity
 RUNS="${RUNS:-10}"
 BG_SECS="${BG_SECS:-5}"
+TYPE_PAUSE="${TYPE_PAUSE:-0}"
 METRICS="${METRICS:-cold scroll type bg pss}"
 RESULTS=docs/superpowers/perf/results.md
 
@@ -82,7 +84,9 @@ gfx() {
     else
       while [ "$n" -lt 8 ]; do
         a input text a
+        sleep "$TYPE_PAUSE"
         a input keyevent KEYCODE_DEL
+        sleep "$TYPE_PAUSE"
         n=$((n + 1))
       done
     fi
