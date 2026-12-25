@@ -41,11 +41,11 @@ install_release() {
   sh ./gradlew :app:assembleRelease -q
   "$ADB" install -r "$(apk_path)" >/dev/null
   if [ "$COMPILE" = 1 ]; then
-    a cmd package compile --reset "$PKG" >/dev/null
+    a cmd package compile --reset "$PKG" | grep -q Success || { echo "compile reset failed" >&2; exit 1; }
     a am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE \
       "$PKG/androidx.profileinstaller.ProfileInstallReceiver" | grep -q 'result=1' || { echo "profile install failed" >&2; exit 1; }
     sleep 2
-    a cmd package compile -m speed-profile -f "$PKG" >/dev/null
+    a cmd package compile -m speed-profile -f "$PKG" | grep -q Success || { echo "profile compile failed" >&2; exit 1; }
   fi
 }
 
