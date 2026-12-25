@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.rama.mako.R
@@ -319,12 +320,7 @@ class AppListManager(
 
             // Header uses label only for display
             if (prefs.hasGroupHeaders()) {
-                items.add(
-                    ListItem.Header(
-                        id = groupId,
-                        title = label
-                    )
-                )
+                items.add(headerItem(groupId, label))
             }
 
             val isExpanded =
@@ -336,7 +332,7 @@ class AppListManager(
             apps.sortedWith(
                 compareBy<AppsProvider.AppEntry> { it.statusLevel }
                     .thenBy { getSearchableName(it) }
-            ).forEach { items.add(ListItem.App(it)) }
+            ).forEach { items.add(appItem(it)) }
         }
 
         adapter.updateItems(arrangeItemsForColumns(items))
@@ -383,7 +379,22 @@ class AppListManager(
     private fun isStatusShown(app: AppsProvider.AppEntry): Boolean =
         app.hasStatus && bindPrefs.runningIndicator
 
+    private fun headerItem(groupId: String, title: String): ListItem.Header {
+        val pinned = prefs.isGroupKeepExpanded(groupId)
+        val collapsible = bindPrefs.collapsibleGroups && !pinned
+        return ListItem.Header(
+            id = groupId,
+            title = title,
+            expanded = pinned || (collapsible && prefs.isGroupExpanded(groupId)),
+            pinned = pinned
+        )
+    }
+
+    private fun appItem(app: AppsProvider.AppEntry): ListItem.App =
+        ListItem.App(app, getDisplayName(app), isStatusShown(app))
+
     fun filter(query: String) {
+        val queryChanged = query != activeSearchQuery
         activeSearchQuery = query
         val searchQuery = AppSearch.prepare(query)
         val queryLength = searchQuery.compact.length
@@ -455,16 +466,11 @@ class AppListManager(
             )
             .forEach { group ->
                 if (prefs.hasGroupHeaders()) {
-                    filteredItems.add(
-                        ListItem.Header(
-                            id = group.groupId,
-                            title = group.label
-                        )
-                    )
+                    filteredItems.add(headerItem(group.groupId, group.label))
                 }
 
                 group.apps.forEach { scoredApp ->
-                    filteredItems.add(ListItem.App(scoredApp.app))
+                    filteredItems.add(appItem(scoredApp.app))
                 }
             }
 
@@ -481,6 +487,7 @@ class AppListManager(
         items.clear()
         items.addAll(filteredItems)
         adapter.updateItems(arrangeItemsForColumns(items))
+        if (queryChanged) layoutManager.scrollToPosition(0)
     }
 
     private fun openAppSettings(app: AppsProvider.AppEntry) {
@@ -939,6 +946,7 @@ class AppListManager(
         recyclerView.layoutDirection =
             if (bindPrefs.rtlRow) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         recyclerView.adapter = adapter
+        recyclerView.itemAnimator = null
     }
 
     private fun notifyAdapters() {
@@ -946,7 +954,8 @@ class AppListManager(
     }
 
     private inner class AppAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        private val adapterItems = mutableListOf<ListItem>()
+        private var adapterItems: List<ListItem> = emptyList()
+        private var submittedPrefs: BindPrefs? = null
 
         override fun getItemCount(): Int = adapterItems.size
 
@@ -959,9 +968,40 @@ class AppListManager(
         }
 
         fun updateItems(newItems: List<ListItem>) {
-            adapterItems.clear()
-            adapterItems.addAll(newItems)
-            notifyDataSetChanged()
+            val oldItems = adapterItems
+            val prefsChanged = submittedPrefs != bindPrefs
+            submittedPrefs = bindPrefs
+            adapterItems = newItems
+
+            if (prefsChanged) {
+                notifyDataSetChanged()
+                return
+            }
+
+            val atTop = !recyclerView.canScrollVertically(-1)
+            DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize() = oldItems.size
+                override fun getNewListSize() = newItems.size
+
+                override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean {
+                    val old = oldItems[oldPos]
+                    val new = newItems[newPos]
+                    return when {
+                        old is ListItem.Header && new is ListItem.Header -> old.id == new.id
+                        old is ListItem.App && new is ListItem.App ->
+                            getSelectionKey(old.info) == getSelectionKey(new.info)
+
+                        else -> old == new
+                    }
+                }
+
+                override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                    oldItems[oldPos] == newItems[newPos]
+            }).dispatchUpdatesTo(this)
+
+            // ponytail: scroll-to-top only when the user was already at the top, so typing
+            // keeps the best match visible without yanking a list the user has scrolled.
+            if (atTop) layoutManager.scrollToPosition(0)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -985,7 +1025,7 @@ class AppListManager(
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (val item = adapterItems[position]) {
                 is ListItem.Header -> bindGroupHeader(holder as GroupHeaderViewHolder, item)
-                is ListItem.App -> bindApp(holder as AppViewHolder, item.info)
+                is ListItem.App -> bindApp(holder as AppViewHolder, item)
                 ListItem.Empty -> Unit
             }
         }
@@ -1023,9 +1063,9 @@ class AppListManager(
             rowSpacingPx
         )
 
-        val pinned = prefs.isGroupKeepExpanded(item.id)
+        val pinned = item.pinned
         val collapsible = bindPrefs.collapsibleGroups && !pinned
-        val isExpanded = pinned || (collapsible && prefs.isGroupExpanded(item.id))
+        val isExpanded = item.expanded
         val indicatorSymbol = if (collapsible) {
             context.getString(
                 if (isExpanded) {
@@ -1091,7 +1131,8 @@ class AppListManager(
         )
     }
 
-    private fun bindApp(holder: AppViewHolder, app: AppsProvider.AppEntry) {
+    private fun bindApp(holder: AppViewHolder, item: ListItem.App) {
+        val app = item.info
         val view = holder.itemView
         val showIcons = bindPrefs.showIcons
         renderAppInfo(view, app)
@@ -1143,7 +1184,7 @@ class AppListManager(
 
         if (showIcons) {
             holder.icon.setImageDrawable(iconManager.getIcon(app))
-            holder.icon.alpha = if (isStatusShown(app)) DIMMED_ICON_ALPHA else 1f
+            holder.icon.alpha = if (item.statusShown) DIMMED_ICON_ALPHA else 1f
             holder.icon.visibility = View.VISIBLE
             holder.icon.setOnClickListener { handleIconClick(app) }
             holder.icon.setOnLongClickListener {
@@ -1161,12 +1202,12 @@ class AppListManager(
             holder.icon.setOnLongClickListener(null)
         }
 
-        holder.label.text = getDisplayName(app)
+        holder.label.text = item.displayName
         // Set before applyTheme below, which remaps these resource colors to the active palette.
         holder.label.setTextColor(
             ContextCompat.getColor(
                 context,
-                if (isStatusShown(app)) BohioR.color.disabled else BohioR.color.foreground
+                if (item.statusShown) BohioR.color.disabled else BohioR.color.foreground
             )
         )
 
@@ -1220,8 +1261,19 @@ class AppListManager(
     }
 
     private sealed class ListItem {
-        data class Header(val id: String, val title: String) : ListItem()
-        data class App(val info: AppsProvider.AppEntry) : ListItem()
+        data class Header(
+            val id: String,
+            val title: String,
+            val expanded: Boolean,
+            val pinned: Boolean
+        ) : ListItem()
+
+        data class App(
+            val info: AppsProvider.AppEntry,
+            val displayName: String,
+            val statusShown: Boolean
+        ) : ListItem()
+
         data object Empty : ListItem()
     }
 
