@@ -21,9 +21,7 @@ import com.rama.mako.R
 import com.rama.bohio.R as BohioR
 import com.rama.bohio.util.Dimens.spToPx
 import com.rama.mako.activities.SettingsActivity
-import java.text.Normalizer
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.ceil
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
@@ -50,7 +48,8 @@ class AppListManager(
     private data class ScoredApp(
         val app: AppsProvider.AppEntry,
         val score: Int,
-        val normalizedName: String
+        val normalizedName: String,
+        val strength: AppSearch.Strength
     )
 
     private data class GroupMatch(
@@ -68,12 +67,14 @@ class AppListManager(
     private lateinit var layoutManager: GridLayoutManager
     private var allAppsCache: List<AppsProvider.AppEntry> = emptyList()
     private val searchableNameCache = mutableMapOf<String, String>()
-    private val packageNameCache = mutableMapOf<String, String>()
+    private val searchTextCache = mutableMapOf<String, AppSearch.Text>()
+    private val packageTextCache = mutableMapOf<String, AppSearch.Text>()
     private var refreshJob: Job? = null
     private var activeSearchQuery: String = ""
-    private val combiningMarkRegex = Regex("\\p{M}+")
-    private val tokenSeparatorRegex = Regex("[^a-z0-9]+")
-    private val specialCharRegex = Regex("[^a-z0-9]+")
+    private var lastFilterQueryLength = 0
+
+    var autoLaunchCandidate: AppsProvider.AppEntry? = null
+        private set
 
     private companion object {
         private const val PACKAGE_SCORE_PENALTY = 2000
@@ -110,6 +111,24 @@ class AppListManager(
     }
 
     fun isInMultiSelectMode(): Boolean = isMultiSelectMode
+
+    fun launchApp(app: AppsProvider.AppEntry) {
+        if (!appsProvider.launch(app)) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_unable_launch_app),
+                Toast.LENGTH_SHORT
+            ).show()
+            refresh()
+        } else {
+            onAppLaunched?.invoke()
+        }
+    }
+
+    fun firstSearchResult(): AppsProvider.AppEntry? {
+        if (lastFilterQueryLength == 0) return null
+        return items.filterIsInstance<ListItem.App>().firstOrNull()?.info
+    }
 
     fun refresh(reloadApps: Boolean = true) {
         val columnCount = computeColumnCount()
@@ -238,7 +257,8 @@ class AppListManager(
     private fun applyAppsCache(newApps: List<AppsProvider.AppEntry>) {
         allAppsCache = newApps
         searchableNameCache.clear()
-        packageNameCache.clear()
+        searchTextCache.clear()
+        packageTextCache.clear()
     }
 
     private fun updateAppsCache() {
@@ -293,149 +313,21 @@ class AppListManager(
     private fun getSearchableName(app: AppsProvider.AppEntry): String {
         val key = getAppCacheKey(app)
         return searchableNameCache.getOrPut(key) {
-            normalizeForSearch(getBaseDisplayName(app))
+            AppSearch.normalize(getBaseDisplayName(app))
         }
     }
 
-    private fun getSearchablePackageName(app: AppsProvider.AppEntry): String {
-        return packageNameCache.getOrPut(app.packageName) {
-            stripSpecialChars(normalizeForSearch(app.packageName))
+    private fun getSearchText(app: AppsProvider.AppEntry): AppSearch.Text {
+        val key = getAppCacheKey(app)
+        return searchTextCache.getOrPut(key) {
+            AppSearch.prepare(getBaseDisplayName(app))
         }
     }
 
-    // Explicit ones that might cause trouble when getting normalized
-    private fun normalizeForSearch(value: String): String {
-        val foldedTurkish = value
-            .lowercase(Locale.ROOT)
-            .replace('ı', 'i')
-            .replace('ş', 's')
-            .replace('ç', 'c')
-            .replace('ğ', 'g')
-            .replace('ö', 'o')
-            .replace('ü', 'u')
-
-        val foldedSpanish = foldedTurkish
-            .replace('ñ', 'n')
-            .replace('¡', ' ')
-            .replace('¿', ' ')
-
-        return Normalizer.normalize(foldedSpanish, Normalizer.Form.NFD)
-            .replace(combiningMarkRegex, "")
-            .trim()
-    }
-
-    private fun stripSpecialChars(value: String): String {
-        return value.replace(specialCharRegex, "")
-    }
-
-    private fun maxFuzzyDistance(queryLength: Int): Int {
-        return when {
-            queryLength <= 3 -> 0
-            queryLength <= 5 -> 1
-            queryLength <= 8 -> 2
-            else -> 3
+    private fun getSearchPackage(app: AppsProvider.AppEntry): AppSearch.Text {
+        return packageTextCache.getOrPut(app.packageName) {
+            AppSearch.preparePackage(app.packageName)
         }
-    }
-
-    private fun findWordPrefixIndex(text: String, query: String): Int {
-        if (query.isEmpty() || query.length > text.length) return -1
-
-        val lastStart = text.length - query.length
-        for (i in 0..lastStart) {
-            val isWordStart = i == 0 || !text[i - 1].isLetterOrDigit()
-            if (!isWordStart) continue
-
-            if (text.regionMatches(i, query, 0, query.length, ignoreCase = false)) {
-                return i
-            }
-        }
-
-        return -1
-    }
-
-    private fun boundedLevenshtein(a: String, b: String, maxDistance: Int): Int? {
-        if (abs(a.length - b.length) > maxDistance) return null
-        if (a == b) return 0
-        if (a.isEmpty()) return if (b.length <= maxDistance) b.length else null
-        if (b.isEmpty()) return if (a.length <= maxDistance) a.length else null
-
-        var previous = IntArray(b.length + 1) { it }
-        var current = IntArray(b.length + 1)
-
-        for (i in 1..a.length) {
-            current[0] = i
-            var rowMin = current[0]
-            val left = a[i - 1]
-
-            for (j in 1..b.length) {
-                val cost = if (left == b[j - 1]) 0 else 1
-                val deletion = previous[j] + 1
-                val insertion = current[j - 1] + 1
-                val substitution = previous[j - 1] + cost
-
-                val cell = minOf(deletion, insertion, substitution)
-                current[j] = cell
-                if (cell < rowMin) rowMin = cell
-            }
-
-            if (rowMin > maxDistance) return null
-
-            val swap = previous
-            previous = current
-            current = swap
-        }
-
-        val result = previous[b.length]
-        return if (result <= maxDistance) result else null
-    }
-
-    private fun getFuzzyDistance(name: String, query: String, maxDistance: Int): Int? {
-        var best: Int? = null
-
-        fun tryCandidate(candidate: String) {
-            if (candidate.isEmpty()) return
-            val distance = boundedLevenshtein(candidate, query, maxDistance) ?: return
-            if (best == null || distance < best!!) {
-                best = distance
-            }
-        }
-
-        tryCandidate(name)
-
-        name.split(tokenSeparatorRegex)
-            .filter { it.isNotEmpty() }
-            .forEach { token ->
-                tryCandidate(token)
-            }
-
-        return best
-    }
-
-    private fun scoreMatch(name: String, query: String): Int? {
-        if (name == query) return 0
-
-        if (name.startsWith(query)) {
-            return 100 + (name.length - query.length).coerceAtLeast(0)
-        }
-
-        val wordPrefixIndex = findWordPrefixIndex(name, query)
-        if (wordPrefixIndex >= 0) {
-            return 200 + wordPrefixIndex
-        }
-
-        val containsIndex = name.indexOf(query)
-        if (containsIndex >= 0) {
-            val lengthDiff = abs(name.length - query.length)
-            return 300 + (containsIndex * 2) + lengthDiff
-        }
-
-        val maxDistance = maxFuzzyDistance(query.length)
-        if (maxDistance == 0) return null
-
-        val fuzzyDistance = getFuzzyDistance(name, query, maxDistance) ?: return null
-        val lengthDiff = abs(name.length - query.length)
-
-        return 1000 + (fuzzyDistance * 100) + lengthDiff
     }
 
     private fun getBaseDisplayName(app: AppsProvider.AppEntry): String {
@@ -458,11 +350,13 @@ class AppListManager(
 
     fun filter(query: String) {
         activeSearchQuery = query
-        val normalizedQuery = normalizeForSearch(query)
-        val strippedQuery = stripSpecialChars(normalizedQuery)
-        val isSearchActive = strippedQuery.isNotEmpty()
+        val searchQuery = AppSearch.prepare(query)
+        val queryLength = searchQuery.compact.length
+        val previousQueryLength = lastFilterQueryLength
+        lastFilterQueryLength = queryLength
+        autoLaunchCandidate = null
 
-        if (!isSearchActive) {
+        if (queryLength == 0) {
             buildItems()
             return
         }
@@ -487,23 +381,20 @@ class AppListManager(
             }
 
             val label = prefs.getGroupLabel(groupId)
-            val normalizedGroupLabel = normalizeForSearch(label)
-            val strippedGroupLabel = stripSpecialChars(normalizedGroupLabel)
-            val groupLabelScore = scoreMatch(strippedGroupLabel, strippedQuery)
+            val groupLabelScore = AppSearch.scoreGroupLabel(AppSearch.prepare(label), searchQuery)
 
             val matchedApps = apps.mapNotNull { app ->
                 val normalizedName = getSearchableName(app)
-                val strippedName = stripSpecialChars(normalizedName)
-                val displayScore = scoreMatch(strippedName, strippedQuery)
+                val nameMatch = AppSearch.scoreName(getSearchText(app), searchQuery)
 
-                if (displayScore != null) {
-                    ScoredApp(app = app, score = displayScore, normalizedName = normalizedName)
+                if (nameMatch != null) {
+                    ScoredApp(app, nameMatch.score, normalizedName, nameMatch.strength)
                 } else {
-                    val packageScore = scoreMatch(getSearchablePackageName(app), strippedQuery)
+                    val packageScore = AppSearch.scorePackage(getSearchPackage(app), searchQuery)
                     val score = packageScore?.let { it + PACKAGE_SCORE_PENALTY }
                         ?: groupLabelScore?.let { it + GROUP_SCORE_PENALTY }
                         ?: return@mapNotNull null
-                    ScoredApp(app = app, score = score, normalizedName = normalizedName)
+                    ScoredApp(app, score, normalizedName, AppSearch.Strength.WEAK)
                 }
             }.sortedWith(
                 compareBy<ScoredApp> { it.score }
@@ -541,6 +432,16 @@ class AppListManager(
                     filteredItems.add(ListItem.App(scoredApp.app))
                 }
             }
+
+        val matches = matchedGroups.flatMap { it.apps }
+        val only = matches.singleOrNull()
+        if (!isMultiSelectMode &&
+            only != null &&
+            !only.app.isDisabled &&
+            AppSearch.shouldAutoLaunch(matches.size, only.strength, queryLength, previousQueryLength)
+        ) {
+            autoLaunchCandidate = only.app
+        }
 
         items.clear()
         items.addAll(filteredItems)
@@ -613,16 +514,7 @@ class AppListManager(
             return
         }
 
-        if (!appsProvider.launch(app)) {
-            Toast.makeText(
-                context,
-                context.getString(R.string.toast_unable_launch_app),
-                Toast.LENGTH_SHORT
-            ).show()
-            refresh()
-        } else {
-            onAppLaunched?.invoke()
-        }
+        launchApp(app)
     }
 
     private fun renderAppInfo(view: View, app: AppsProvider.AppEntry) {
@@ -1245,15 +1137,8 @@ class AppListManager(
         val launchOrToggle = View.OnClickListener {
             if (isMultiSelectMode) {
                 toggleSelection(app)
-            } else if (!appsProvider.launch(app)) {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.toast_unable_launch_app),
-                    Toast.LENGTH_SHORT
-                ).show()
-                refresh()
             } else {
-                onAppLaunched?.invoke()
+                launchApp(app)
             }
         }
 
