@@ -410,6 +410,7 @@ class MainActivity : CsActivity() {
     override fun onPause() {
         super.onPause()
         cancelAutoLaunch()
+        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
         unregisterWallpaperReceiverIfNeeded()
         unregisterPrivacySpaceReceiverIfNeeded()
         clearPendingResumeRefresh()
