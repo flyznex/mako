@@ -1,7 +1,8 @@
 #!/bin/sh
 # Usage: scripts/perf.sh measure [label] | record <label> | smoke
 # Env: RUNS (10), BG_SECS (5), METRICS (subset of "cold scroll type bg pss"; skipped cells print "-"),
-#      TYPE_PAUSE (0; seconds between keys, above 0.3 so the search debounce fires and results render)
+#      TYPE_PAUSE (0; seconds between keys, above 0.3 so the search debounce fires and results render),
+#      COMPILE (0; 1 installs the packaged baseline profile and compiles with it, as an idle device would)
 set -eu
 
 SDK="${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}"
@@ -13,6 +14,7 @@ ACT=com.rama.mako.activities.MainActivity
 RUNS="${RUNS:-10}"
 BG_SECS="${BG_SECS:-5}"
 TYPE_PAUSE="${TYPE_PAUSE:-0}"
+COMPILE="${COMPILE:-0}"
 METRICS="${METRICS:-cold scroll type bg pss}"
 RESULTS=docs/superpowers/perf/results.md
 
@@ -38,6 +40,13 @@ ensure_emulator() {
 install_release() {
   sh ./gradlew :app:assembleRelease -q
   "$ADB" install -r "$(apk_path)" >/dev/null
+  if [ "$COMPILE" = 1 ]; then
+    a cmd package compile --reset "$PKG" >/dev/null
+    a am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE \
+      "$PKG/androidx.profileinstaller.ProfileInstallReceiver" | grep -q 'result=1' || { echo "profile install failed" >&2; exit 1; }
+    sleep 2
+    a cmd package compile -m speed-profile -f "$PKG" >/dev/null
+  fi
 }
 
 cold_start() {
