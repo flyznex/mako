@@ -9,21 +9,25 @@ import com.rama.bohio.util.LocaleHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 internal fun millisUntilNextMinute(nowMillis: Long): Long = 60_000L - nowMillis % 60_000L
 
-private class FormatterCache {
+internal class FormatterCache {
     private var pattern: String? = null
     private var locale: Locale? = null
+    private var timeZoneId: String? = null
     private var formatter: SimpleDateFormat? = null
 
     fun get(pattern: String, locale: Locale): SimpleDateFormat {
         val cached = formatter
-        if (cached != null && pattern == this.pattern && locale == this.locale) return cached
+        val zoneId = TimeZone.getDefault().id
+        if (cached != null && pattern == this.pattern && locale == this.locale && zoneId == timeZoneId) return cached
         return SimpleDateFormat(pattern, locale).also {
             formatter = it
             this.pattern = pattern
             this.locale = locale
+            timeZoneId = zoneId
         }
     }
 }
