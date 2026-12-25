@@ -43,6 +43,8 @@ class AppListManager(
     private val appsProvider: AppsProvider,
     private val onAppLaunched: (() -> Unit)? = null
 ) {
+    var onGroupExpanded: (() -> Unit)? = null
+
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private data class ScoredApp(
@@ -1048,6 +1050,7 @@ class AppListManager(
                     if (position != RecyclerView.NO_POSITION) {
                         layoutManager.scrollToPositionWithOffset(position, offset)
                     }
+                    if (shouldExpand) onGroupExpanded?.invoke()
                 }
             } else {
                 null

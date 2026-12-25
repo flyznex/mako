@@ -78,7 +78,7 @@ class MainActivity : CsActivity() {
 
     companion object {
         private const val WALLPAPER_CHANGED_ACTION = "android.intent.action.WALLPAPER_CHANGED"
-        private const val AUTO_LAUNCH_DELAY_MS = 600L
+        private const val AUTO_LAUNCH_DELAY_MS = 250L
         private const val SWIPE_UP_MIN_DISTANCE_DP = 80
         private const val SWIPE_UP_MIN_VELOCITY_DP = 600
     }
@@ -179,6 +179,9 @@ class MainActivity : CsActivity() {
             if (isSearchExpanded) {
                 collapseSearch()
             }
+        }
+        appListManager.onGroupExpanded = {
+            if (prefs.isSearchVisible() && !appListManager.isInMultiSelectMode()) focusSearch()
         }
         appListManager.setup()
 
