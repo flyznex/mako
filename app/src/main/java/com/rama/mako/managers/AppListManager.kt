@@ -62,6 +62,27 @@ class AppListManager(
     )
 
     private val prefs = PrefsManager.getInstance(context)
+
+    private fun readBindPrefs() = BindPrefs(
+        iconSource = prefs.getIconSource(),
+        iconPack = prefs.getIconPackPackage(),
+        rtlRow = prefs.isRtlRowEnabled(),
+        appFontSize = prefs.getAppFontSize(),
+        groupFontSize = prefs.getGroupFontSize(),
+        rowSpacing = prefs.getAppRowSpacing(),
+        collapsibleGroups = prefs.hasCollapsibleGroups(),
+        runningIndicator = prefs.hasRunningIndicator(),
+        theme = prefs.getTheme(),
+        fontStyle = prefs.getFontStyle(),
+    )
+
+    @Volatile
+    private var bindPrefs = readBindPrefs()
+
+    private fun refreshBindPrefs() {
+        bindPrefs = readBindPrefs()
+    }
+
     private val iconManager = IconManager(context, appsProvider)
     private val groupsManager = GroupsManager(context, appsProvider)
     private val items = mutableListOf<ListItem>()
@@ -133,6 +154,7 @@ class AppListManager(
     }
 
     fun refresh(reloadApps: Boolean = true) {
+        refreshBindPrefs()
         val columnCount = computeColumnCount()
         if (layoutManager.spanCount != columnCount) {
             layoutManager.spanCount = columnCount
@@ -359,7 +381,7 @@ class AppListManager(
     }
 
     private fun isStatusShown(app: AppsProvider.AppEntry): Boolean =
-        app.hasStatus && prefs.hasRunningIndicator()
+        app.hasStatus && bindPrefs.runningIndicator
 
     fun filter(query: String) {
         activeSearchQuery = query
@@ -915,7 +937,7 @@ class AppListManager(
         layoutManager = GridLayoutManager(context, computeColumnCount())
         recyclerView.layoutManager = layoutManager
         recyclerView.layoutDirection =
-            if (prefs.isRtlRowEnabled()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            if (bindPrefs.rtlRow) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         recyclerView.adapter = adapter
     }
 
@@ -983,17 +1005,17 @@ class AppListManager(
     }
 
     private fun bindGroupHeader(holder: GroupHeaderViewHolder, item: ListItem.Header) {
-        val isRtl = prefs.isRtlRowEnabled()
+        val isRtl = bindPrefs.rtlRow
         holder.itemView.layoutDirection =
             if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         holder.text.layoutDirection =
             if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         holder.text.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
 
-        val fontSize = prefs.getGroupFontSize()
+        val fontSize = bindPrefs.groupFontSize
         holder.text.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize.toFloat())
 
-        val rowSpacingPx = spToPx(context, prefs.getAppRowSpacing().toFloat())
+        val rowSpacingPx = spToPx(context, bindPrefs.rowSpacing.toFloat())
         holder.text.setPaddingRelative(
             holder.text.paddingStart,
             rowSpacingPx,
@@ -1002,7 +1024,7 @@ class AppListManager(
         )
 
         val pinned = prefs.isGroupKeepExpanded(item.id)
-        val collapsible = prefs.hasCollapsibleGroups() && !pinned
+        val collapsible = bindPrefs.collapsibleGroups && !pinned
         val isExpanded = pinned || (collapsible && prefs.isGroupExpanded(item.id))
         val indicatorSymbol = if (collapsible) {
             context.getString(
@@ -1071,15 +1093,15 @@ class AppListManager(
 
     private fun bindApp(holder: AppViewHolder, app: AppsProvider.AppEntry) {
         val view = holder.itemView
-        val showIcons = prefs.hasIconsVisible()
+        val showIcons = bindPrefs.showIcons
         renderAppInfo(view, app)
         view.isFocusable = true
 
-        val isRtl = prefs.isRtlRowEnabled()
+        val isRtl = bindPrefs.rtlRow
         view.layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
 
-        val fontSize = prefs.getAppFontSize()
-        val rowSpacing = prefs.getAppRowSpacing()
+        val fontSize = bindPrefs.appFontSize
+        val rowSpacing = bindPrefs.rowSpacing
 
         holder.label.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize.toFloat())
 
@@ -1180,6 +1202,21 @@ class AppListManager(
         }
 
         ThemeManager.applyTheme(context, holder.label)
+    }
+
+    private data class BindPrefs(
+        val iconSource: String,
+        val iconPack: String,
+        val rtlRow: Boolean,
+        val appFontSize: Int,
+        val groupFontSize: Int,
+        val rowSpacing: Int,
+        val collapsibleGroups: Boolean,
+        val runningIndicator: Boolean,
+        val theme: String,
+        val fontStyle: String,
+    ) {
+        val showIcons: Boolean get() = iconSource != PrefsManager.IconSource.NONE
     }
 
     private sealed class ListItem {
