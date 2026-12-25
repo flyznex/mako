@@ -75,6 +75,8 @@ class AppListManager(
         runningIndicator = prefs.hasRunningIndicator(),
         theme = prefs.getTheme(),
         fontStyle = prefs.getFontStyle(),
+        apiIndicators = prefs.hasApiIndicatorsVisible(),
+        appSize = prefs.hasAppSizeVisible(),
     )
 
     @Volatile
@@ -394,7 +396,6 @@ class AppListManager(
         ListItem.App(app, getDisplayName(app), isStatusShown(app))
 
     fun filter(query: String) {
-        val queryChanged = query != activeSearchQuery
         activeSearchQuery = query
         val searchQuery = AppSearch.prepare(query)
         val queryLength = searchQuery.compact.length
@@ -487,7 +488,7 @@ class AppListManager(
         items.clear()
         items.addAll(filteredItems)
         adapter.updateItems(arrangeItemsForColumns(items))
-        if (queryChanged) layoutManager.scrollToPosition(0)
+        if (previousQueryLength == 0) layoutManager.scrollToPosition(0)
     }
 
     private fun openAppSettings(app: AppsProvider.AppEntry) {
@@ -592,7 +593,7 @@ class AppListManager(
         val normalColor = ContextCompat.getColor(context, BohioR.color.disabled)
         val dangerColor by lazy { ThemeManager.paletteFor(prefs.getTheme(), context).danger }
 
-        if (prefs.hasApiIndicatorsVisible()) {
+        if (bindPrefs.apiIndicators) {
             apiRow.visibility = View.VISIBLE
 
             minApiText.text = minSdk.toString()
@@ -608,7 +609,7 @@ class AppListManager(
             apiRow.visibility = View.GONE
         }
 
-        if (prefs.hasAppSizeVisible()) {
+        if (bindPrefs.appSize) {
             appSizeText.visibility = View.VISIBLE
 
             val sizeBytes = appsProvider.getAppSizeBytes(app)
@@ -1256,6 +1257,8 @@ class AppListManager(
         val runningIndicator: Boolean,
         val theme: String,
         val fontStyle: String,
+        val apiIndicators: Boolean,
+        val appSize: Boolean,
     ) {
         val showIcons: Boolean get() = iconSource != PrefsManager.IconSource.NONE
     }
