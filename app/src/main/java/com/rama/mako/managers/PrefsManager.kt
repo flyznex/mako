@@ -633,6 +633,8 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
     fun getCustomName(pkg: String, userHandle: UserHandle): String? =
         prefs.getString(FileKeys.APP_CUSTOM_LABEL(pkg, userHandle), null)
 
+    fun getCustomNames(): Map<String, Any?> = prefs.all.filterKeys { it.endsWith(":custom_label") }
+
     fun setCustomName(app: AppsProvider.AppEntry, name: String) =
         prefs.edit().putString(FileKeys.APP_CUSTOM_LABEL(app), name).apply()
 

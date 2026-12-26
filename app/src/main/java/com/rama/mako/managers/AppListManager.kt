@@ -138,10 +138,10 @@ class AppListManager(
 
     fun setup() {
         configureRecyclerView()
+        registerLauncherAppsCallback()
         updateAppsCache()
         buildItems()
         setupMultiSelectBar()
-        registerLauncherAppsCallback()
     }
 
     fun handleBackPress(): Boolean {
@@ -202,19 +202,44 @@ class AppListManager(
         }
     }
 
+    var isHomeVisible = false
+
+    // Null when a package or shortcut changed since the last load.
+    @Volatile
+    private var loadedAppsKey: List<Any>? = null
+
+    // Everything the loaded apps and the cached search names depend on that
+    // launcherAppsCallback does not report.
+    private fun currentAppsKey(): List<Any> = listOf(
+        appsProvider.profileStates(),
+        appsProvider.hasShortcutHostPermission(),
+        prefs.hasAppShortcuts(),
+        prefs.hasProfileIndicator(),
+        prefs.getCustomNames()
+    )
+
+    fun refreshAppsIfStale() {
+        if (currentAppsKey() != loadedAppsKey) refreshAppsAsync()
+    }
+
+    private fun onAppsChanged() {
+        loadedAppsKey = null
+        if (isHomeVisible) refreshAppsAsync()
+    }
+
     private var isCallbackRegistered = false
 
     private val launcherAppsCallback = object : LauncherApps.Callback() {
         override fun onPackageAdded(packageName: String, user: UserHandle) {
-            refreshAppsAsync()
+            onAppsChanged()
         }
 
         override fun onPackageRemoved(packageName: String, user: UserHandle) {
-            refreshAppsAsync()
+            onAppsChanged()
         }
 
         override fun onPackageChanged(packageName: String, user: UserHandle) {
-            refreshAppsAsync()
+            onAppsChanged()
         }
 
         override fun onPackagesAvailable(
@@ -222,7 +247,7 @@ class AppListManager(
             user: UserHandle,
             replacing: Boolean
         ) {
-            refreshAppsAsync()
+            onAppsChanged()
         }
 
         override fun onPackagesUnavailable(
@@ -230,7 +255,7 @@ class AppListManager(
             user: UserHandle,
             replacing: Boolean
         ) {
-            refreshAppsAsync()
+            onAppsChanged()
         }
 
         override fun onShortcutsChanged(
@@ -238,9 +263,8 @@ class AppListManager(
             shortcuts: MutableList<ShortcutInfo>,
             user: UserHandle
         ) {
-            if (prefs.hasAppShortcuts()) {
-                refreshAppsAsync()
-            }
+            // Pinned shortcuts are listed even when app shortcuts are off.
+            if (prefs.hasAppShortcuts() || shortcuts.any { it.isPinned }) onAppsChanged()
         }
     }
 
@@ -305,6 +329,8 @@ class AppListManager(
     }
 
     private fun fetchApps(): List<AppsProvider.AppEntry> {
+        // Set before loading, so a change that arrives meanwhile still counts as new.
+        loadedAppsKey = currentAppsKey()
         return appsProvider.getAll(includeDynamicShortcuts = prefs.hasAppShortcuts())
     }
 

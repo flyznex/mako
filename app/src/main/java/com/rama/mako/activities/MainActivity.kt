@@ -440,6 +440,7 @@ class MainActivity : CsActivity() {
 
     override fun onResume() {
         super.onResume()
+        appListManager.isHomeVisible = true
         registerWallpaperReceiverIfNeeded()
         registerPrivacySpaceReceiverIfNeeded()
         clockManager.start()
@@ -476,6 +477,7 @@ class MainActivity : CsActivity() {
 
     override fun onPause() {
         super.onPause()
+        appListManager.isHomeVisible = false
         clockManager.stop()
         batteryManager.unregister()
         cancelAutoLaunch()
@@ -609,7 +611,7 @@ class MainActivity : CsActivity() {
         resumeRefreshRunnable = Runnable {
             if (isFinishing || isDestroyed) return@Runnable
             appListManager.refresh(reloadApps = false)
-            appListManager.refreshAppsAsync()
+            appListManager.refreshAppsIfStale()
             batteryManager.forceUpdate()
         }
 

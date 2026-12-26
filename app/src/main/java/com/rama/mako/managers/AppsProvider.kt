@@ -308,6 +308,15 @@ class AppsProvider(private val context: Context) {
                 "shortcut:${app.packageName}:${app.shortcutId}:${app.userHandle.hashCode()}"
         }
 
+    fun profileStates(): List<Any> = userManager.userProfiles.map { handle ->
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) handle
+        else Triple(
+            handle,
+            userManager.isQuietModeEnabled(handle),
+            userManager.isUserUnlocked(handle)
+        )
+    }
+
     fun getPrivateProfileHandle(): UserHandle? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return null
 
