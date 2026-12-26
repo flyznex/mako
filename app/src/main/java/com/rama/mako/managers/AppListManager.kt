@@ -85,7 +85,6 @@ class AppListManager(
         groupFontSize = prefs.getGroupFontSize(),
         rowSpacing = prefs.getAppRowSpacing(),
         collapsibleGroups = prefs.hasCollapsibleGroups(),
-        runningIndicator = prefs.hasRunningIndicator(),
         theme = prefs.getTheme(),
         fontStyle = prefs.getFontStyle(),
         apiIndicators = prefs.hasApiIndicatorsVisible(),
@@ -124,7 +123,6 @@ class AppListManager(
         private const val PACKAGE_SCORE_PENALTY = 2000
         private const val GROUP_SCORE_PENALTY = 4000
         private const val APP_SIZE_WARNING_BYTES = 200L * 1024 * 1024 // 200 MB
-        private const val DIMMED_ICON_ALPHA = 0.4f
         private const val VIEW_TYPE_GROUP_HEADER = 1
         private const val VIEW_TYPE_APP = 2
         private const val VIEW_TYPE_EMPTY = 3
@@ -349,10 +347,7 @@ class AppListManager(
                 ) || prefs.isGroupExpanded(groupId)
             if (!isExpanded) return@forEach
 
-            apps.sortedWith(
-                compareBy<AppsProvider.AppEntry> { it.statusLevel }
-                    .thenBy { getSearchableName(it) }
-            ).forEach { items.add(appItem(it)) }
+            apps.sortedBy { getSearchableName(it) }.forEach { items.add(appItem(it)) }
         }
 
         adapter.updateItems(arrangeItemsForColumns(items))
@@ -365,14 +360,14 @@ class AppListManager(
         app: AppsProvider.AppEntry,
         caches: SearchCaches = searchCaches
     ): String = caches.names.getOrPut(getAppCacheKey(app)) {
-        AppSearch.normalize(getBaseDisplayName(app))
+        AppSearch.normalize(getDisplayName(app))
     }
 
     private fun getSearchText(
         app: AppsProvider.AppEntry,
         caches: SearchCaches = searchCaches
     ): AppSearch.Text = caches.texts.getOrPut(getAppCacheKey(app)) {
-        AppSearch.prepare(getBaseDisplayName(app))
+        AppSearch.prepare(getDisplayName(app))
     }
 
     private fun getSearchPackage(
@@ -382,7 +377,7 @@ class AppListManager(
         AppSearch.preparePackage(app.packageName)
     }
 
-    private fun getBaseDisplayName(app: AppsProvider.AppEntry): String {
+    private fun getDisplayName(app: AppsProvider.AppEntry): String {
         val baseName = prefs.getCustomName(app) ?: app.displayLabel
         return if (prefs.hasProfileIndicator() && app.isWorkProfile) {
             "[${app.profileInitial}] $baseName"
@@ -390,15 +385,6 @@ class AppListManager(
             baseName
         }
     }
-
-    // Same marker as mako_zero: "(1) " for disabled, "(2) " for not running.
-    private fun getDisplayName(app: AppsProvider.AppEntry): String {
-        val named = getBaseDisplayName(app)
-        return if (isStatusShown(app)) "(${app.statusLevel}) $named" else named
-    }
-
-    private fun isStatusShown(app: AppsProvider.AppEntry): Boolean =
-        app.hasStatus && bindPrefs.runningIndicator
 
     private fun headerItem(groupId: String, title: String): ListItem.Header {
         val pinned = prefs.isGroupKeepExpanded(groupId)
@@ -412,7 +398,7 @@ class AppListManager(
     }
 
     private fun appItem(app: AppsProvider.AppEntry): ListItem.App =
-        ListItem.App(app, getDisplayName(app), isStatusShown(app))
+        ListItem.App(app, getDisplayName(app))
 
     fun filter(query: String, sync: Boolean = false, onApplied: (() -> Unit)? = null) {
         activeSearchQuery = query
@@ -475,8 +461,7 @@ class AppListManager(
         val filteredItems = mutableListOf<ListItem>()
         val matchedGroups = mutableListOf<GroupMatch>()
 
-        // Disabled apps cannot be launched, so they only show in the full list.
-        val groupedMap = allApps.filterNot { it.isDisabled }.groupBy(prefs::getAppGroupId)
+        val groupedMap = allApps.groupBy(prefs::getAppGroupId)
 
         val allGroupIds = getAllGroupIds()
             .sortedBy { prefs.getGroupLabel(it).lowercase(Locale.ROOT) }
@@ -570,16 +555,6 @@ class AppListManager(
                     .show()
             }
 
-            is AppsProvider.DisabledEntry -> {
-                // App info is the place where a disabled app can be enabled again.
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", app.packageName, null)
-                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                )
-            }
-
             is AppsProvider.ActivityEntry -> {
                 // Apps living in another profile (e.g. the private space) must be opened
                 // via LauncherApps with that profile's UserHandle, otherwise the system
@@ -621,11 +596,6 @@ class AppListManager(
         val targetSdk: Int
         when (app) {
             is AppsProvider.ActivityEntry -> {
-                minSdk = app.minSdkVersion
-                targetSdk = app.targetSdkVersion
-            }
-
-            is AppsProvider.DisabledEntry -> {
                 minSdk = app.minSdkVersion
                 targetSdk = app.targetSdkVersion
             }
@@ -1237,7 +1207,6 @@ class AppListManager(
 
         if (showIcons) {
             holder.icon.setImageDrawable(iconManager.getIcon(app))
-            holder.icon.alpha = if (item.statusShown) DIMMED_ICON_ALPHA else 1f
             holder.icon.visibility = View.VISIBLE
             holder.icon.setOnClickListener { handleIconClick(app) }
             holder.icon.setOnLongClickListener {
@@ -1257,12 +1226,7 @@ class AppListManager(
 
         holder.label.text = item.displayName
         // Set before applyTheme below, which remaps these resource colors to the active palette.
-        holder.label.setTextColor(
-            ContextCompat.getColor(
-                context,
-                if (item.statusShown) BohioR.color.disabled else BohioR.color.foreground
-            )
-        )
+        holder.label.setTextColor(ContextCompat.getColor(context, BohioR.color.foreground))
 
         val launchOrToggle = View.OnClickListener {
             if (isMultiSelectMode) {
@@ -1306,7 +1270,6 @@ class AppListManager(
         val groupFontSize: Int,
         val rowSpacing: Int,
         val collapsibleGroups: Boolean,
-        val runningIndicator: Boolean,
         val theme: String,
         val fontStyle: String,
         val apiIndicators: Boolean,
@@ -1325,8 +1288,7 @@ class AppListManager(
 
         data class App(
             val info: AppsProvider.AppEntry,
-            val displayName: String,
-            val statusShown: Boolean
+            val displayName: String
         ) : ListItem()
 
         data object Empty : ListItem()

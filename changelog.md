@@ -7,8 +7,8 @@
 - Swipe up on the home screen to open the app list and start searching
 - Close the search, keyboard and app list with a single back press when the search is empty
 - Show the search bar and collapse groups when returning home by default on new installs
-- Hide apps disabled in Android from search results
-- Refresh the running badge when returning home
+- Remove the "(1)" and "(2)" app markers; apps disabled in Android are no longer listed
+- Use less CPU when returning home and opening the app list, which now always opens at the top
 - Smoother typing in search, less background work and a smaller APK
 
 ## 60

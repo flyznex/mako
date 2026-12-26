@@ -25,6 +25,8 @@ class GroupsManagerTest {
         resetCompanionField(com.rama.bohio.managers.PrefsManager::class.java, "instance")
 
         every { appsProvider.getAll() } returns emptyList()
+        every { appsProvider.getInstalledPackages() } returns emptySet()
+        every { appsProvider.hasShortcutHostPermission() } returns true
         manager = GroupsManager(context, appsProvider)
     }
     
@@ -138,6 +140,41 @@ class GroupsManagerTest {
         val prefs = PrefsManager.getInstance(context)
         val orders = listOf(a, c).map { prefs.getGroupOrder(it) }.sorted()
         assertThat(orders).isEqualTo(listOf(0, 1))
+    }
+
+    @Test
+    fun `healData keeps the group and name of a disabled app`() {
+        val group = manager.createGroup("Work")
+        val prefs = PrefsManager.getInstance(context)
+        val me = Process.myUserHandle()
+        prefs.setAppGroupId("com.example.disabled", me, group)
+        prefs.setCustomName("com.example.disabled", me, "Mine")
+        prefs.setCustomName("com.example.gone", me, "Gone")
+        every { appsProvider.getAll() } returns listOf(fakeAppEntry("com.example.app"))
+        every { appsProvider.getInstalledPackages() } returns setOf("com.example.disabled")
+
+        manager.healData()
+
+        assertThat(prefs.getRawAppGroupId("com.example.disabled", me)).isEqualTo(group)
+        assertThat(manager.getGroupIds()).contains(group)
+        assertThat(prefs.getAllKeys())
+            .contains(PrefsManager.FileKeys.APP_CUSTOM_LABEL("com.example.disabled", me))
+        assertThat(prefs.getAllKeys())
+            .doesNotContain(PrefsManager.FileKeys.APP_CUSTOM_LABEL("com.example.gone", me))
+    }
+
+    @Test
+    fun `deleteGroup reassigns a disabled app`() {
+        val oldGroup = manager.createGroup("Old")
+        val newGroup = manager.createGroup("New")
+        val prefs = PrefsManager.getInstance(context)
+        val me = Process.myUserHandle()
+        prefs.setAppGroupId("com.example.disabled", me, oldGroup)
+        every { appsProvider.getInstalledPackages() } returns setOf("com.example.disabled")
+
+        manager.deleteGroup(oldGroup, newGroupId = newGroup)
+
+        assertThat(prefs.getRawAppGroupId("com.example.disabled", me)).isEqualTo(newGroup)
     }
 
     private fun fakeAppEntry(packageName: String): AppsProvider.AppEntry =

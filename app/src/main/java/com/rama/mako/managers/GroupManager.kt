@@ -1,6 +1,7 @@
 package com.rama.mako.managers
 
 import android.content.Context
+import android.os.Process
 import com.rama.bohio.util.IdUtils
 
 class GroupsManager(
@@ -75,6 +76,12 @@ class GroupsManager(
                 prefs.setAppGroupId(app, newGroupId)
             }
         }
+        val me = Process.myUserHandle()
+        appsProvider.getInstalledPackages().forEach { pkg ->
+            if (prefs.getRawAppGroupId(pkg, me) == groupId) {
+                prefs.setAppGroupId(pkg, me, newGroupId)
+            }
+        }
 
         prefs.removeGroupId(groupId)
         prefs.clearGroupMetadata(groupId)
@@ -99,7 +106,8 @@ class GroupsManager(
     fun healData(): Boolean {
         val changed = prefs.healData(
             installedApps = appsProvider.getAll(),
-            preserveShortcutData = !appsProvider.hasShortcutHostPermission()
+            preserveShortcutData = !appsProvider.hasShortcutHostPermission(),
+            installedPackages = appsProvider.getInstalledPackages()
         )
         if (changed) reindexOrder()
         return changed

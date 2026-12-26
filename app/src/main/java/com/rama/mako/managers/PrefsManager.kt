@@ -2,6 +2,7 @@ package com.rama.mako.managers
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Process
 import android.os.UserHandle
 import com.rama.bohio.util.IdUtils
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -20,7 +21,6 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
         const val APPS_SEARCH_INCLUDE_HIDDEN_GROUPS = "apps:search:include_hidden_groups"
         const val APPS_SEARCH_AUTO_LAUNCH = "apps:search:auto_launch"
         const val APPS_PROFILE_INDICATOR = "apps:profile_indicator"
-        const val APPS_RUNNING_INDICATOR = "apps:app_running_indicator"
 
         const val APPS_ICONS = "apps:icons"
         const val APPS_ICON_SOURCE = "apps:icon_source"
@@ -169,7 +169,6 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
         editor.putBoolean(FileKeys.APPS_SEARCH_INCLUDE_HIDDEN_GROUPS, false)
         editor.putBoolean(FileKeys.APPS_SEARCH_AUTO_LAUNCH, true)
         editor.putBoolean(FileKeys.APPS_PROFILE_INDICATOR, true)
-        editor.putBoolean(FileKeys.APPS_RUNNING_INDICATOR, true)
 
         editor.putBoolean(FileKeys.APPS_ICONS, false)
         editor.putString(FileKeys.APPS_ICON_SOURCE, IconSource.NONE)
@@ -369,7 +368,8 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
 
     fun healData(
         installedApps: List<AppsProvider.AppEntry>,
-        preserveShortcutData: Boolean
+        preserveShortcutData: Boolean,
+        installedPackages: Set<String>
     ): Boolean {
         if (installedApps.isEmpty()) return false
 
@@ -377,9 +377,9 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
         var changed = false
         val preservedShortcutGroupIds = mutableSetOf<String>()
 
-        val installedKeys = installedApps
-            .map(FileKeys::appKey)
-            .toSet()
+        val me = Process.myUserHandle()
+        val installedKeys = installedApps.map(FileKeys::appKey).toSet() +
+            installedPackages.map { FileKeys.appKey(it, me) }
 
         getAllKeys().forEach { key ->
             if (!key.startsWith("app:")) return@forEach
@@ -409,6 +409,7 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
         installedApps.forEach { app ->
             getRawAppGroupId(app)?.let(activeGroupIds::add)
         }
+        installedPackages.forEach { getRawAppGroupId(it, me)?.let(activeGroupIds::add) }
 
         val currentGroupIds = getGroupIds().toMutableSet()
         val idsToRemove = currentGroupIds - activeGroupIds
@@ -447,9 +448,6 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
 
     fun hasProfileIndicator(): Boolean =
         prefs.getBoolean(FileKeys.APPS_PROFILE_INDICATOR, true)
-
-    fun hasRunningIndicator(): Boolean =
-        prefs.getBoolean(FileKeys.APPS_RUNNING_INDICATOR, true)
 
     fun hasIconsOpenSettings(): Boolean =
         prefs.getBoolean(FileKeys.APPS_ICONS_OPEN_SETTINGS, true)
