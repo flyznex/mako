@@ -199,7 +199,7 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
 
         editor.putBoolean(FileKeys.GROUPS_HEADERS, true)
         editor.putBoolean(FileKeys.GROUPS_COLLAPSIBLE, true)
-        editor.putBoolean(FileKeys.GROUPS_COLLAPSE_ON_HOME_FOCUS, false)
+        editor.putBoolean(FileKeys.GROUPS_COLLAPSE_ON_HOME_FOCUS, true)
         editor.putBoolean(FileKeys.SECURITY_KEYPAD_RANDOMIZED, true)
         editor.putBoolean(FileKeys.SECURITY_KEYPAD_VISIBLE, false)
 

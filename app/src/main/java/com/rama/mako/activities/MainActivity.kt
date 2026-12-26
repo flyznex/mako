@@ -25,6 +25,8 @@ import android.widget.ImageView
 import android.widget.Space
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.rama.bohio.R as BohioR
 import com.rama.mako.CsActivity
@@ -61,6 +63,7 @@ class MainActivity : CsActivity() {
     private var isSearchBarAlwaysVisible = false
 
     private var isSearchExpanded = false
+    private var keepListOnKeyboardHide = false
     private var isProgrammaticSearchUpdate = false
     private val searchDebounceHandler = Handler(Looper.getMainLooper())
     private var searchDebounceRunnable: Runnable? = null
@@ -180,7 +183,10 @@ class MainActivity : CsActivity() {
             }
         }
         appListManager.onGroupExpanded = {
-            if (prefs.isSearchVisible() && !appListManager.isInMultiSelectMode()) focusSearch()
+            if (prefs.isSearchVisible() && !appListManager.isInMultiSelectMode()) {
+                focusSearch()
+                keepListOnKeyboardHide = true
+            }
         }
         appListManager.setup()
 
@@ -237,22 +243,30 @@ class MainActivity : CsActivity() {
             override fun handleOnBackPressed() {
                 if (appListManager.handleBackPress()) return
 
-                if (isSearchBarAlwaysVisible) {
-                    if (searchField.hasFocus()) {
-                        searchField.clearFocus()
-                        return
-                    }
-                } else if (isSearchExpanded) {
-                    collapseSearch()
-                    return
-                }
-
-                if (prefs.getBoolean(FileKeys.GROUPS_COLLAPSIBLE, true)) {
-                    appListManager.collapseAllGroups()
-                }
+                closeSearchAndList()
             }
         })
 
+        // While the keyboard is open, back goes to the keyboard and never reaches the callback above.
+        var imeWasVisible = false
+        ViewCompat.setOnApplyWindowInsetsListener(appList) { _, insets ->
+            val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            val dismissed = imeWasVisible && !imeVisible
+            imeWasVisible = imeVisible
+            if (dismissed && hasWindowFocus() && searchField.hasFocus() &&
+                searchField.text.isEmpty() && !appListManager.isInMultiSelectMode()
+            ) {
+                if (keepListOnKeyboardHide) keepListOnKeyboardHide = false
+                else appList.post { closeSearchAndList() }
+            }
+            insets
+        }
+
+    }
+
+    private fun closeSearchAndList() {
+        if (isSearchBarAlwaysVisible) resetSearch() else if (isSearchExpanded) collapseSearch()
+        if (prefs.getBoolean(FileKeys.GROUPS_COLLAPSIBLE, true)) appListManager.collapseAllGroups()
     }
 
     private fun initSearchbar() {
@@ -336,6 +350,7 @@ class MainActivity : CsActivity() {
 
     private fun collapseSearch(clearQuery: Boolean = true, hideKeyboard: Boolean = true) {
         cancelAutoLaunch()
+        keepListOnKeyboardHide = false
         isSearchExpanded = false
 
         searchField.visibility = View.GONE
@@ -349,6 +364,7 @@ class MainActivity : CsActivity() {
     // Leaves the list open with an empty search field, so coming home does not need a new swipe.
     private fun resetSearch() {
         cancelAutoLaunch()
+        keepListOnKeyboardHide = false
         clearBtn.visibility = View.GONE
         searchField.clearFocus()
         clearSearchQuery()
@@ -415,6 +431,7 @@ class MainActivity : CsActivity() {
                         dy > dx * 2 &&
                         -velocityY > SWIPE_UP_MIN_VELOCITY_DP * density
                 if (isSwipeUp) {
+                    keepListOnKeyboardHide = false
                     appListManager.expandAllGroups()
                     focusSearch()
                 }
@@ -452,10 +469,9 @@ class MainActivity : CsActivity() {
         val wasSearchBarAlwaysVisible = isSearchBarAlwaysVisible
         syncSettings()
 
-        val groupsWereCollapsed = prefs.shouldCollapseGroupsOnHomeFocus() &&
-                appListManager.collapseAllGroups()
+        if (prefs.shouldCollapseGroupsOnHomeFocus()) appListManager.collapseAllGroups()
 
-        schedulePostResumeRefresh(skipAppListRefresh = groupsWereCollapsed)
+        schedulePostResumeRefresh()
 
         if (isSearchBarAlwaysVisible) {
             expandSearch()
@@ -600,15 +616,13 @@ class MainActivity : CsActivity() {
         lastAppliedTheme = theme
     }
 
-    private fun schedulePostResumeRefresh(skipAppListRefresh: Boolean = false) {
+    private fun schedulePostResumeRefresh() {
         clearPendingResumeRefresh()
 
         resumeRefreshRunnable = Runnable {
             if (isFinishing || isDestroyed) return@Runnable
-            if (!skipAppListRefresh) {
-                appListManager.refresh(reloadApps = false)
-                appListManager.refreshAppsAsync()
-            }
+            appListManager.refresh(reloadApps = false)
+            appListManager.refreshAppsAsync()
             batteryManager.forceUpdate()
         }
 
