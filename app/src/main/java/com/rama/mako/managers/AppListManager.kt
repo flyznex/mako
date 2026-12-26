@@ -998,6 +998,8 @@ class AppListManager(
             if (bindPrefs.rtlRow) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         recyclerView.adapter = adapter
         recyclerView.itemAnimator = null
+        // The default of 5 throws most rows away on collapse, to be inflated again on the next open.
+        recyclerView.recycledViewPool.setMaxRecycledViews(VIEW_TYPE_APP, 20)
     }
 
     private fun notifyAdapters() {

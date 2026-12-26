@@ -1,7 +1,5 @@
 package com.rama.mako.activities
 
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
@@ -16,7 +14,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 import android.widget.EditText
@@ -332,17 +329,6 @@ class MainActivity : CsActivity() {
         if (!isSearchBarAlwaysVisible)
             searchField.requestFocus()
 
-        val scaleX = ObjectAnimator.ofFloat(searchField, "scaleX", 0.8f, 1f)
-        val scaleY = ObjectAnimator.ofFloat(searchField, "scaleY", 0.8f, 1f)
-        val alpha = ObjectAnimator.ofFloat(searchField, "alpha", 0f, 1f)
-
-        AnimatorSet().apply {
-            playTogether(scaleX, scaleY, alpha)
-            duration = 300
-            interpolator = OvershootInterpolator(1.5f)
-            start()
-        }
-
         val imm =
             getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
         imm.showSoftInput(searchField, 0)
@@ -517,7 +503,8 @@ class MainActivity : CsActivity() {
             swipeUpCanStart = !appList.canScrollVertically(1) &&
                     appList.scrollState == RecyclerView.SCROLL_STATE_IDLE
         }
-        swipeUpDetector.onTouchEvent(ev)
+        // Otherwise the list that was just opened also flings and ends up scrolled to the middle.
+        if (swipeUpDetector.onTouchEvent(ev)) ev.action = MotionEvent.ACTION_CANCEL
         return super.dispatchTouchEvent(ev)
     }
 
