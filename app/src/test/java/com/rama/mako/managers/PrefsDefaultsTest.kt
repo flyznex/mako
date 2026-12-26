@@ -15,4 +15,11 @@ class PrefsDefaultsTest {
         prefs.initPrefs(sync = true)
         assertThat(prefs.shouldCollapseGroupsOnHomeFocus()).isTrue()
     }
+
+    @Test
+    fun `new installs show the search bar`() {
+        val prefs = PrefsManager.getInstance(ApplicationProvider.getApplicationContext<Context>())
+        prefs.initPrefs(sync = true)
+        assertThat(prefs.isSearchVisible()).isTrue()
+    }
 }

@@ -6,7 +6,7 @@
 - Add auto-launch when a search has a single strong result, with a toggle in settings
 - Swipe up on the home screen to open the app list and start searching
 - Close the search, keyboard and app list with a single back press when the search is empty
-- Collapse groups when returning home by default on new installs
+- Show the search bar and collapse groups when returning home by default on new installs
 - Hide apps disabled in Android from search results
 - Refresh the running badge when returning home
 - Smoother typing in search, less background work and a smaller APK

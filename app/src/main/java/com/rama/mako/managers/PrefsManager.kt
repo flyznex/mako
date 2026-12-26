@@ -165,7 +165,7 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
         editor.putString(FileKeys.CLOCK_FORMAT, ClockFormat.HOUR_24)
         editor.putString(FileKeys.CLOCK_APP, "")
 
-        editor.putBoolean(FileKeys.APPS_SEARCH, false)
+        editor.putBoolean(FileKeys.APPS_SEARCH, true)
         editor.putBoolean(FileKeys.APPS_SEARCH_INCLUDE_HIDDEN_GROUPS, false)
         editor.putBoolean(FileKeys.APPS_SEARCH_AUTO_LAUNCH, true)
         editor.putBoolean(FileKeys.APPS_PROFILE_INDICATOR, true)
