@@ -18,7 +18,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.rama.mako"
+        applicationId = "io.github.flyznex.mako"
         minSdk = 21
         targetSdk = 37
         versionCode = 61
