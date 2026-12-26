@@ -464,8 +464,9 @@ class AppListManager(
         }
     }
 
-    // Runs on a background thread when not sync: it must not touch views, `items`, or any
-    // field that is mutated on the main thread other than the volatile snapshots passed in.
+    // Runs on a background thread when not sync: it must not touch views or `items`. It also
+    // reads the volatile `allAppsCache` and `bindPrefs` live, so every change to them must be
+    // followed by a rebuild that cancels the pending result.
     private fun computeFilterResult(
         searchQuery: AppSearch.Text,
         allApps: List<AppsProvider.AppEntry>,

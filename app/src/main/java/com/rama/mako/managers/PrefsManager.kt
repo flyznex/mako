@@ -526,7 +526,8 @@ class PrefsManager private constructor(context: Context) : BohioPrefsManager(con
         prefs.getBoolean(FileKeys.GROUPS_COLLAPSIBLE, false)
 
     fun shouldCollapseGroupsOnHomeFocus(): Boolean =
-        prefs.getBoolean(FileKeys.GROUPS_COLLAPSE_ON_HOME_FOCUS, false)
+        prefs.getBoolean(FileKeys.GROUPS_COLLAPSE_ON_HOME_FOCUS, false) &&
+                hasGroupHeaders() && hasCollapsibleGroups()
 
     fun getClockFormat(): String =
         prefs.getString(FileKeys.CLOCK_FORMAT, "") ?: ""

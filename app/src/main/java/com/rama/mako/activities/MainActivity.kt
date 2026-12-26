@@ -266,11 +266,7 @@ class MainActivity : CsActivity() {
         searchIcon.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
 
-            if (isSearchExpanded) {
-                collapseSearch()
-            } else {
-                expandSearch()
-            }
+            if (searchField.hasFocus()) collapseSearch() else focusSearch()
         }
 
         searchField.addTextChangedListener(object : android.text.TextWatcher {
@@ -453,6 +449,7 @@ class MainActivity : CsActivity() {
         }
 
         applyHomeBackground(force = true)
+        val wasSearchBarAlwaysVisible = isSearchBarAlwaysVisible
         syncSettings()
 
         val groupsWereCollapsed = prefs.shouldCollapseGroupsOnHomeFocus() &&
@@ -462,8 +459,12 @@ class MainActivity : CsActivity() {
 
         if (isSearchBarAlwaysVisible) {
             expandSearch()
+            resetSearch()
         } else if (isSearchExpanded) {
-            if (prefs.isSearchVisible() && !prefs.shouldCollapseGroupsOnHomeFocus()) {
+            if (prefs.isSearchVisible() &&
+                !prefs.shouldCollapseGroupsOnHomeFocus() &&
+                !wasSearchBarAlwaysVisible
+            ) {
                 resetSearch()
             } else {
                 collapseSearch()
