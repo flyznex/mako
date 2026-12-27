@@ -23,6 +23,7 @@ class AppsProvider(private val context: Context) {
     ) {
         // Reading a name opens the resources of its app, which adds up for a whole list.
         val label: String by label
+        val key: String by lazy { PrefsManager.FileKeys.appKey(this) }
         val isWorkProfile: Boolean = userHandle.hashCode() != 0
         val displayLabel: String get() = label
     }

@@ -3,6 +3,7 @@ package com.rama.mako.managers
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -30,6 +31,7 @@ import android.content.pm.ShortcutInfo
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import com.rama.bohio.managers.FontManager
 import com.rama.bohio.managers.ThemeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,19 +79,24 @@ class AppListManager(
 
     private val prefs = PrefsManager.getInstance(context)
 
-    private fun readBindPrefs() = BindPrefs(
-        iconSource = prefs.getIconSource(),
-        iconPack = prefs.getIconPackPackage(),
-        rtlRow = prefs.isRtlRowEnabled(),
-        appFontSize = prefs.getAppFontSize(),
-        groupFontSize = prefs.getGroupFontSize(),
-        rowSpacing = prefs.getAppRowSpacing(),
-        collapsibleGroups = prefs.hasCollapsibleGroups(),
-        theme = prefs.getTheme(),
-        fontStyle = prefs.getFontStyle(),
-        apiIndicators = prefs.hasApiIndicatorsVisible(),
-        appSize = prefs.hasAppSizeVisible(),
-    )
+    private fun readBindPrefs(): BindPrefs {
+        val palette = ThemeManager.paletteFor(prefs.getTheme(), context)
+        return BindPrefs(
+            iconSource = prefs.getIconSource(),
+            iconPack = prefs.getIconPackPackage(),
+            rtlRow = prefs.isRtlRowEnabled(),
+            appFontSize = prefs.getAppFontSize(),
+            groupFontSize = prefs.getGroupFontSize(),
+            rowSpacing = prefs.getAppRowSpacing(),
+            collapsibleGroups = prefs.hasCollapsibleGroups(),
+            theme = prefs.getTheme(),
+            textColor = palette.foreground,
+            headerColor = palette.collapsible_header,
+            typeface = FontManager.getTypeface(context, prefs.getFontStyle()),
+            apiIndicators = prefs.hasApiIndicatorsVisible(),
+            appSize = prefs.hasAppSizeVisible(),
+        )
+    }
 
     @Volatile
     private var bindPrefs = readBindPrefs()
@@ -384,20 +391,17 @@ class AppListManager(
         adapter.updateItems(arrangeItemsForColumns(items))
     }
 
-    private fun getAppCacheKey(app: AppsProvider.AppEntry): String =
-        PrefsManager.FileKeys.appKey(app)
-
     private fun getSearchableName(
         app: AppsProvider.AppEntry,
         caches: SearchCaches = searchCaches
-    ): String = caches.names.getOrPut(getAppCacheKey(app)) {
+    ): String = caches.names.getOrPut(app.key) {
         AppSearch.normalize(getDisplayName(app))
     }
 
     private fun getSearchText(
         app: AppsProvider.AppEntry,
         caches: SearchCaches = searchCaches
-    ): AppSearch.Text = caches.texts.getOrPut(getAppCacheKey(app)) {
+    ): AppSearch.Text = caches.texts.getOrPut(app.key) {
         AppSearch.prepare(getDisplayName(app))
     }
 
@@ -618,6 +622,11 @@ class AppListManager(
         launchApp(app)
     }
 
+    // ThemeManager.applyTheme rebuilds its whole color map for every view, too slow for list rows.
+    private fun applyTypeface(view: TextView) {
+        bindPrefs.typeface?.let { view.typeface = it }
+    }
+
     private fun renderAppInfo(view: View, app: AppsProvider.AppEntry) {
         val apiRow = view.findViewById<LinearLayout>(R.id.api)
         val minApiText = view.findViewById<TextView>(R.id.min_api)
@@ -640,14 +649,12 @@ class AppListManager(
             }
         }
 
-        ThemeManager.applyTheme(context, apiRow)
-        ThemeManager.applyTheme(context, appSizeText)
-
         val normalColor = ContextCompat.getColor(context, BohioR.color.disabled)
         val dangerColor by lazy { ThemeManager.paletteFor(prefs.getTheme(), context).danger }
 
         if (bindPrefs.apiIndicators) {
             apiRow.visibility = View.VISIBLE
+            listOf(minApiText, apiSeparator, targetApiText).forEach(::applyTypeface)
 
             minApiText.text = minSdk.toString()
             targetApiText.text = targetSdk.toString()
@@ -664,6 +671,7 @@ class AppListManager(
 
         if (bindPrefs.appSize) {
             appSizeText.visibility = View.VISIBLE
+            applyTypeface(appSizeText)
 
             val sizeBytes = appsProvider.getAppSizeBytes(app)
             appSizeText.text = Formatter.formatShortFileSize(context, sizeBytes)
@@ -776,9 +784,6 @@ class AppListManager(
         dialog.show()
     }
 
-    private fun getSelectionKey(app: AppsProvider.AppEntry): String =
-        PrefsManager.FileKeys.appKey(app)
-
     private fun setupMultiSelectBar() {
         val root = recyclerView.rootView
         multiSelectBar = root.findViewById(R.id.menu_bar)
@@ -811,13 +816,13 @@ class AppListManager(
     private fun getSingleSelectedApp(): AppsProvider.AppEntry? {
         if (selectedApps.size != 1) return null
         val key = selectedApps.first()
-        return allAppsCache.find { getSelectionKey(it) == key }
+        return allAppsCache.find { it.key == key }
     }
 
     private fun enterMultiSelectMode(app: AppsProvider.AppEntry) {
         isMultiSelectMode = true
         selectedApps.clear()
-        selectedApps.add(getSelectionKey(app))
+        selectedApps.add(app.key)
         multiSelectBar?.visibility = View.VISIBLE
         updateMultiSelectBar()
         notifyAdapters()
@@ -831,7 +836,7 @@ class AppListManager(
     }
 
     private fun toggleSelection(app: AppsProvider.AppEntry) {
-        val key = getSelectionKey(app)
+        val key = app.key
         if (key in selectedApps) {
             selectedApps.remove(key)
             if (selectedApps.isEmpty()) {
@@ -921,7 +926,7 @@ class AppListManager(
 
     private fun batchAssignToGroup(groupId: String) {
         for (key in selectedApps) {
-            val app = allAppsCache.find { getSelectionKey(it) == key }
+            val app = allAppsCache.find { it.key == key }
             if (app != null) {
                 prefs.setAppGroupId(app, groupId)
             }
@@ -1045,7 +1050,7 @@ class AppListManager(
                     return when {
                         old is ListItem.Header && new is ListItem.Header -> old.id == new.id
                         old is ListItem.App && new is ListItem.App ->
-                            getSelectionKey(old.info) == getSelectionKey(new.info)
+                            old.info.key == new.info.key
 
                         else -> old == new
                     }
@@ -1142,7 +1147,8 @@ class AppListManager(
         } else {
             "$indicatorSymbol $titleText"
         }
-        ThemeManager.applyTheme(context, holder.text)
+        holder.text.setTextColor(bindPrefs.headerColor)
+        applyTypeface(holder.text)
         ViewCompat.setAccessibilityHeading(holder.itemView, true)
         holder.itemView.isFocusable = collapsible
 
@@ -1232,8 +1238,7 @@ class AppListManager(
         }
         holder.selectionCheck.setPaddingRelative(0, 0, spacerPx, 0)
 
-        val key = getSelectionKey(app)
-        val isSelected = key in selectedApps
+        val isSelected = app.key in selectedApps
         holder.selectionCheck.visibility = if (isMultiSelectMode) View.VISIBLE else View.GONE
         holder.selectionCheck.alpha = if (isSelected) 1f else 0.3f
         view.isSelected = isSelected
@@ -1258,8 +1263,8 @@ class AppListManager(
         }
 
         holder.label.text = item.displayName
-        // Set before applyTheme below, which remaps these resource colors to the active palette.
-        holder.label.setTextColor(ContextCompat.getColor(context, BohioR.color.foreground))
+        holder.label.setTextColor(bindPrefs.textColor)
+        applyTypeface(holder.label)
 
         val launchOrToggle = View.OnClickListener {
             if (isMultiSelectMode) {
@@ -1291,8 +1296,6 @@ class AppListManager(
             }
             true
         }
-
-        ThemeManager.applyTheme(context, holder.label)
     }
 
     private data class BindPrefs(
@@ -1304,7 +1307,9 @@ class AppListManager(
         val rowSpacing: Int,
         val collapsibleGroups: Boolean,
         val theme: String,
-        val fontStyle: String,
+        val textColor: Int,
+        val headerColor: Int,
+        val typeface: Typeface?,
         val apiIndicators: Boolean,
         val appSize: Boolean,
     ) {

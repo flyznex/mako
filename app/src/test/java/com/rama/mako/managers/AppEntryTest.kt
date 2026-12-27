@@ -27,4 +27,10 @@ class AppEntryTest {
         assertThat(entry.displayLabel).isEqualTo("Example")
         assertThat(loads).isEqualTo(1)
     }
+
+    @Test
+    fun `key matches the key used in preferences`() {
+        assertThat(entry.key).isEqualTo(PrefsManager.FileKeys.appKey(entry))
+        assertThat(loads).isEqualTo(0)
+    }
 }
