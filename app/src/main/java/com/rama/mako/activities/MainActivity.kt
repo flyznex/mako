@@ -62,8 +62,7 @@ class MainActivity : CsActivity() {
     private var isSearchExpanded = false
     private var keepListOnKeyboardHide = false
     private var isProgrammaticSearchUpdate = false
-    private val searchDebounceHandler = Handler(Looper.getMainLooper())
-    private var searchDebounceRunnable: Runnable? = null
+    private val autoLaunchHandler = Handler(Looper.getMainLooper())
     private var autoLaunchRunnable: Runnable? = null
     private var autoLaunchGeneration = 0
     private var swipeUpCanStart = false
@@ -79,7 +78,7 @@ class MainActivity : CsActivity() {
 
     companion object {
         private const val WALLPAPER_CHANGED_ACTION = "android.intent.action.WALLPAPER_CHANGED"
-        private const val AUTO_LAUNCH_DELAY_MS = 250L
+        private const val AUTO_LAUNCH_DELAY_MS = 550L
         private const val SWIPE_UP_MIN_DISTANCE_DP = 80
         private const val SWIPE_UP_MIN_VELOCITY_DP = 600
     }
@@ -286,18 +285,15 @@ class MainActivity : CsActivity() {
                 if (isProgrammaticSearchUpdate) return
 
                 val query = s.toString()
+                // Input methods may commit the same text again when a word ends.
+                if (query == currentSearchQuery) return
 
                 cancelAutoLaunch()
-                searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
-
-                searchDebounceRunnable = Runnable {
-                    currentSearchQuery = query
-                    val generation = autoLaunchGeneration
-                    appListManager.filter(currentSearchQuery) {
-                        if (generation == autoLaunchGeneration) scheduleAutoLaunch()
-                    }
+                currentSearchQuery = query
+                val generation = autoLaunchGeneration
+                appListManager.filter(query) {
+                    if (generation == autoLaunchGeneration) scheduleAutoLaunch()
                 }
-                searchDebounceHandler.postDelayed(searchDebounceRunnable!!, 300)
 
                 clearBtn.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
             }
@@ -359,7 +355,6 @@ class MainActivity : CsActivity() {
 
     private fun clearSearchQuery() {
         currentSearchQuery = ""
-        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
         isProgrammaticSearchUpdate = true
         searchField.text.clear()
         isProgrammaticSearchUpdate = false
@@ -374,7 +369,7 @@ class MainActivity : CsActivity() {
 
     private fun cancelAutoLaunch() {
         autoLaunchGeneration++
-        autoLaunchRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+        autoLaunchRunnable?.let { autoLaunchHandler.removeCallbacks(it) }
         autoLaunchRunnable = null
     }
 
@@ -387,12 +382,11 @@ class MainActivity : CsActivity() {
             appListManager.launchApp(app)
         }
         autoLaunchRunnable = runnable
-        searchDebounceHandler.postDelayed(runnable, AUTO_LAUNCH_DELAY_MS)
+        autoLaunchHandler.postDelayed(runnable, AUTO_LAUNCH_DELAY_MS)
     }
 
     private fun launchFirstSearchResult() {
         cancelAutoLaunch()
-        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
         if (appListManager.isInMultiSelectMode()) return
         currentSearchQuery = searchField.text.toString()
         appListManager.filter(currentSearchQuery, sync = true)
@@ -481,7 +475,6 @@ class MainActivity : CsActivity() {
         clockManager.stop()
         batteryManager.unregister()
         cancelAutoLaunch()
-        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
         unregisterWallpaperReceiverIfNeeded()
         unregisterPrivacySpaceReceiverIfNeeded()
         clearPendingResumeRefresh()
@@ -492,8 +485,6 @@ class MainActivity : CsActivity() {
         unregisterWallpaperReceiverIfNeeded()
         unregisterPrivacySpaceReceiverIfNeeded()
         clearPendingResumeRefresh()
-
-        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
 
         if (::appListManager.isInitialized) {
             appListManager.destroy()

@@ -92,12 +92,11 @@ class AppSearchTest {
     @Test
     fun autoLaunchRule() {
         val s = Strength.STRONG
-        assertThat(AppSearch.shouldAutoLaunch(1, s, 3, 2)).isTrue()
-        assertThat(AppSearch.shouldAutoLaunch(2, s, 3, 2)).isFalse()
-        assertThat(AppSearch.shouldAutoLaunch(1, Strength.WEAK, 3, 2)).isFalse()
-        assertThat(AppSearch.shouldAutoLaunch(1, null, 3, 2)).isFalse()
-        assertThat(AppSearch.shouldAutoLaunch(1, s, 1, 0)).isFalse()
-        assertThat(AppSearch.shouldAutoLaunch(1, s, 3, 3)).isFalse()
-        assertThat(AppSearch.shouldAutoLaunch(1, s, 3, 4)).isFalse()
+        assertThat(AppSearch.shouldAutoLaunch(1, s, 3, isDeleting = false)).isTrue()
+        assertThat(AppSearch.shouldAutoLaunch(2, s, 3, isDeleting = false)).isFalse()
+        assertThat(AppSearch.shouldAutoLaunch(1, Strength.WEAK, 3, isDeleting = false)).isFalse()
+        assertThat(AppSearch.shouldAutoLaunch(1, null, 3, isDeleting = false)).isFalse()
+        assertThat(AppSearch.shouldAutoLaunch(1, s, 1, isDeleting = false)).isFalse()
+        assertThat(AppSearch.shouldAutoLaunch(1, s, 3, isDeleting = true)).isFalse()
     }
 }

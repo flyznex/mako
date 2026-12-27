@@ -427,6 +427,8 @@ class AppListManager(
         ListItem.App(app, getDisplayName(app))
 
     fun filter(query: String, sync: Boolean = false, onApplied: (() -> Unit)? = null) {
+        // Raw text, because an input method that turns "ca" into "câ" is still typing forward.
+        val isDeleting = query.length < activeSearchQuery.length
         activeSearchQuery = query
         val searchQuery = AppSearch.prepare(query)
         val queryLength = searchQuery.compact.length
@@ -454,7 +456,7 @@ class AppListManager(
                     result.matchCount,
                     only.strength,
                     queryLength,
-                    previousQueryLength
+                    isDeleting
                 )
             ) {
                 autoLaunchCandidate = only.app

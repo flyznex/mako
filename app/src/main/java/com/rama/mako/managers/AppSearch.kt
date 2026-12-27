@@ -71,11 +71,11 @@ object AppSearch {
         matchCount: Int,
         strength: Strength?,
         queryLength: Int,
-        previousQueryLength: Int
+        isDeleting: Boolean
     ): Boolean = matchCount == 1 &&
             strength == Strength.STRONG &&
             queryLength >= 2 &&
-            queryLength > previousQueryLength
+            !isDeleting
 
     private fun scoreTiers(name: Text, query: Text, deepestTier: Int): Int? {
         val n = name.compact
