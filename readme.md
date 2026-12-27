@@ -60,15 +60,11 @@ No network access is required.
 ## Installation
 
 <p>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/rama-io/mako">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/flyznex/mako">
     <img src="https://rama-io.github.io/img/obtainium.svg" alt="Get mako From Obtainium">
   </a>
   &nbsp;
-  <a href="https://f-droid.org/app/com.rama.mako">
-    <img src="https://rama-io.github.io/img/fdroid.svg" alt="Get mako From F-Droid">
-  </a>
-  &nbsp;
-  <a href="https://github.com/rama-io/mako/releases/latest">
+  <a href="https://github.com/flyznex/mako/releases/latest">
     <img src="https://rama-io.github.io/img/github.svg" alt="Get mako From GitHub">
   </a>
 </p>
@@ -78,7 +74,7 @@ No network access is required.
 **SHA-256 Fingerprint:**
 
 ```
-8D:29:CC:EC:70:F0:C1:AD:6F:F5:FC:C2:3B:C2:49:D4:20:47:6D:B9:F3:A0:48:18:E9:11:26:BA:9A:D2:A9:78
+24:B5:80:65:B6:E2:72:68:E1:93:7B:6B:F2:91:64:31:9C:EF:40:A2:45:F7:5D:D0:95:EC:E3:2A:F7:17:90:29
 ```
 
 ---
