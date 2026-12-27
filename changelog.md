@@ -9,6 +9,8 @@
 - Show the search bar and collapse groups when returning home by default on new installs
 - Remove the "(1)" and "(2)" app markers; apps disabled in Android are no longer listed
 - Use less CPU when returning home and opening the app list, which now always opens at the top
+- Update search results as you type, and start faster
+- Fix search and sorting for apps that share a package, such as Phone and Contacts on LG
 - Smoother typing in search, less background work and a smaller APK
 
 ## 60

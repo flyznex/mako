@@ -66,8 +66,9 @@ class AppListManager(
     )
 
     private class SearchCaches {
-        val names = ConcurrentHashMap<String, String>()
-        val texts = ConcurrentHashMap<String, AppSearch.Text>()
+        // Keyed by entry: apps of one package (Phone and Contacts on LG) share their key.
+        val names = ConcurrentHashMap<AppsProvider.AppEntry, String>()
+        val texts = ConcurrentHashMap<AppsProvider.AppEntry, AppSearch.Text>()
         val packages = ConcurrentHashMap<String, AppSearch.Text>()
     }
 
@@ -394,14 +395,14 @@ class AppListManager(
     private fun getSearchableName(
         app: AppsProvider.AppEntry,
         caches: SearchCaches = searchCaches
-    ): String = caches.names.getOrPut(app.key) {
+    ): String = caches.names.getOrPut(app) {
         AppSearch.normalize(getDisplayName(app))
     }
 
     private fun getSearchText(
         app: AppsProvider.AppEntry,
         caches: SearchCaches = searchCaches
-    ): AppSearch.Text = caches.texts.getOrPut(app.key) {
+    ): AppSearch.Text = caches.texts.getOrPut(app) {
         AppSearch.prepare(getDisplayName(app))
     }
 
