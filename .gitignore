@@ -30,4 +30,6 @@ keystore.properties
 
 # AI slop stuff
 .agents/
+.claude/
 AGENTS.md
+docs/superpowers/
