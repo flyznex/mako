@@ -100,7 +100,7 @@ class IconManagerTest {
     private fun fakeAppEntry(packageName: String): AppsProvider.AppEntry =
         AppsProvider.ActivityEntry(
             packageName = packageName,
-            label = packageName,
+            label = lazyOf(packageName),
             userHandle = Process.myUserHandle(),
             activityInfo = mockk<LauncherActivityInfo>(relaxed = true),
             profileInitial = null

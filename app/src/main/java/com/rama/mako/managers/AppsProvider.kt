@@ -17,17 +17,19 @@ class AppsProvider(private val context: Context) {
 
     sealed class AppEntry(
         val packageName: String,
-        val label: String,
+        label: Lazy<String>,
         val userHandle: UserHandle,
         val profileInitial: String?
     ) {
+        // Reading a name opens the resources of its app, which adds up for a whole list.
+        val label: String by label
         val isWorkProfile: Boolean = userHandle.hashCode() != 0
-        val displayLabel: String = label
+        val displayLabel: String get() = label
     }
 
     class ActivityEntry(
         packageName: String,
-        label: String,
+        label: Lazy<String>,
         userHandle: UserHandle,
         val activityInfo: LauncherActivityInfo,
         profileInitial: String?
@@ -44,7 +46,7 @@ class AppsProvider(private val context: Context) {
 
     class ShortcutEntry(
         packageName: String,
-        label: String,
+        label: Lazy<String>,
         userHandle: UserHandle,
         profileInitial: String?,
         val shortcutId: String,
@@ -73,7 +75,7 @@ class AppsProvider(private val context: Context) {
             val appEntries = activities.map { info ->
                 ActivityEntry(
                     packageName = info.applicationInfo.packageName,
-                    label = localizedActivityLabel(info),
+                    label = lazy { localizedActivityLabel(info) },
                     userHandle = userHandle,
                     activityInfo = info,
                     profileInitial = profileInitial
@@ -83,11 +85,10 @@ class AppsProvider(private val context: Context) {
             val pinnedShortcutEntries = getPinnedShortcutEntries(userHandle, profileInitial)
 
             val dynamicShortcutEntries = if (includeDynamicShortcuts) {
-                val appLabelsByPackage = activities
-                    .groupBy { it.applicationInfo.packageName }
-                    .mapValues { (_, infos) -> localizedActivityLabel(infos.first()) }
+                val appsByPackage = appEntries.groupBy { it.packageName }
+                    .mapValues { (_, entries) -> entries.first() }
                 val pinnedKeys = pinnedShortcutEntries.mapTo(HashSet()) { it.packageName to it.shortcutId }
-                getDynamicShortcutEntries(userHandle, profileInitial, appLabelsByPackage, pinnedKeys)
+                getDynamicShortcutEntries(userHandle, profileInitial, appsByPackage, pinnedKeys)
             } else {
                 emptyList()
             }
@@ -235,7 +236,7 @@ class AppsProvider(private val context: Context) {
                 val label = resolveShortcutLabel(shortcut)
                 ShortcutEntry(
                     packageName = shortcut.`package`,
-                    label = label,
+                    label = lazyOf(label),
                     userHandle = userHandle,
                     profileInitial = profileInitial,
                     shortcutId = shortcutId,
@@ -249,7 +250,7 @@ class AppsProvider(private val context: Context) {
     private fun getDynamicShortcutEntries(
         userHandle: UserHandle,
         profileInitial: String?,
-        appLabelsByPackage: Map<String, String>,
+        appsByPackage: Map<String, ActivityEntry>,
         pinnedShortcutKeys: Set<Pair<String, String>>
     ): List<ShortcutEntry> {
         if (!hasShortcutHostPermission()) return emptyList()
@@ -266,11 +267,9 @@ class AppsProvider(private val context: Context) {
                 .map { shortcut ->
                     val shortcutId = shortcut.id
                     val shortcutLabel = resolveShortcutLabel(shortcut)
-                    val appLabel = appLabelsByPackage[shortcut.`package`]
-                    val combinedLabel = if (appLabel != null) {
-                        "$appLabel: $shortcutLabel"
-                    } else {
-                        shortcutLabel
+                    val app = appsByPackage[shortcut.`package`]
+                    val combinedLabel = lazy {
+                        if (app != null) "${app.label}: $shortcutLabel" else shortcutLabel
                     }
                     ShortcutEntry(
                         packageName = shortcut.`package`,

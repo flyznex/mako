@@ -140,7 +140,9 @@ class AppListManager(
         configureRecyclerView()
         registerLauncherAppsCallback()
         updateAppsCache()
-        buildItems()
+        // Collapsed groups need no app names, so do now what returning home does anyway.
+        val collapsed = prefs.shouldCollapseGroupsOnHomeFocus() && collapseAllGroups()
+        if (!collapsed) buildItems()
         setupMultiSelectBar()
     }
 
@@ -194,7 +196,7 @@ class AppListManager(
         refreshJob?.cancel()
         refreshJob = scope.launch {
             val newApps = withContext(Dispatchers.IO) {
-                fetchApps()
+                fetchApps().onEach { it.label }
             }
             applyAppsCache(newApps)
             refresh(reloadApps = false)
@@ -341,7 +343,10 @@ class AppListManager(
     }
 
     private fun updateAppsCache() {
-        applyAppsCache(fetchApps())
+        val apps = fetchApps()
+        applyAppsCache(apps)
+        // Read the names now, so that opening the list does not have to wait for them.
+        scope.launch(Dispatchers.Default) { apps.forEach { it.label } }
     }
 
     private fun buildItems() {
